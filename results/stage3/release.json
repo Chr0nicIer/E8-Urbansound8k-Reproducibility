@@ -1,0 +1,12 @@
+{
+  "stage": "transfer_target",
+  "created_utc": "2026-12-21T04:19:50.836011+00:00",
+  "completed_jobs": 45,
+  "contents": "Metrics, predictions, audits, histories and environment; full checkpoints and logs remain on Drive",
+  "protocol_fingerprint": "85b49d04c75a8fc0b3baf83afcceade562b633f511760a2ac27ebda8886c43e7",
+  "archive_sha256": "05a793fd73a5335078e5da42773ca086d73386f2ac1587508598453c53dedb61",
+  "local_archive": "runs/releases/stage3_transfer_target.zip",
+  "code_snapshot": "dist/e8-transfer-audited-code.zip",
+  "full_backup": "../stage3_full.tar",
+  "full_backup_sha256": "07b7fb6fe86b07f9aca58f37c9dfa07de073a5380a2113185dd05bb2b8b5d78f"
+}

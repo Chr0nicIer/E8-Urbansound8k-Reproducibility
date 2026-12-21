@@ -1,0 +1,28 @@
+experiment: random_corrected
+protocol: random
+original_commit: e8775f0242cc955e990da33d4e6824dfb0b0546d
+repeats:
+  - {train_seed: 42, split_seed: 100}
+  - {train_seed: 43, split_seed: 200}
+  - {train_seed: 44, split_seed: 300}
+folds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+data_dir: data/UrbanSound8K
+output_dir: artifacts/random_corrected
+validation:
+  fraction_of_outer_train: 0.1111111111111111
+  seed_offset: 10000
+training:
+  batch_size: 64
+  learning_rate: 0.001
+  mixup_alpha: 1.0
+  max_epochs: 1000
+  patience: 50
+  lookahead_alpha: 0.5
+  lookahead_k: 5
+  num_workers: 4
+mlflow:
+  tracking_uri: mlruns
+  experiment_name: E8-random-corrected
+evaluation:
+  bootstrap_samples: 2000
+  bootstrap_seed: 123

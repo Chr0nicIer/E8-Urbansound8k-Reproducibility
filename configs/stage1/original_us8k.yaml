@@ -1,0 +1,15 @@
+experiment: original_us8k
+protocol: official_best_on_test
+original_commit: e8775f0242cc955e990da33d4e6824dfb0b0546d
+seeds: [42, 43, 44]
+folds: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+data_dir: data/UrbanSound8K
+output_dir: artifacts/original_us8k
+training:
+  batch_size: 64
+  learning_rate: 0.001
+  mixup_alpha: 1.0
+  max_epochs: 1000
+  patience: 50
+  lookahead_alpha: 0.5
+  lookahead_k: 5

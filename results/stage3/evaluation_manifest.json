@@ -1,0 +1,22 @@
+{
+  "target": "ESC-50",
+  "variants": [
+    "full",
+    "clean",
+    "random-control"
+  ],
+  "runs_per_variant": 15,
+  "total_target_runs": 45,
+  "primary_comparisons": [
+    "full-clean",
+    "random-control-clean"
+  ],
+  "subsets": [
+    "all",
+    "overlap",
+    "nonoverlap"
+  ],
+  "bootstrap_cluster": "src_file",
+  "bootstrap_intervals": "Per paired repeat in comparisons.csv",
+  "uncertainty_scope": "Bootstrap intervals are conditional on the fitted models. The summary reports SD across paired repeats."
+}

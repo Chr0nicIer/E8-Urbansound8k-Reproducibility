@@ -1,0 +1,9 @@
+{
+  "stage": "core",
+  "created_utc": "2026-12-20T19:06:39.268372+00:00",
+  "completed_jobs": 90,
+  "contents": "Metrics, predictions, audits, histories and environment; full checkpoints and logs remain on Drive",
+  "protocol_fingerprint": "b384673b53af67b98637db1f8f4f65ba01a8e790394b6297da55428fba0ee85c",
+  "archive_sha256": "ccecafe152da2468f317f930c48061a4dcb2ea79efb5f998258abc633f2ef247",
+  "local_archive": "runs/stage1-v100-fresh/releases/stage1_core.zip"
+}

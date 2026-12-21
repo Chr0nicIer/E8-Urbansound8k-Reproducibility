@@ -1,0 +1,35 @@
+experiment: transfer_us8k_esc50
+original_commit: e8775f0242cc955e990da33d4e6824dfb0b0546d
+esc50_commit: 33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6
+repeats:
+  - {train_seed: 42}
+  - {train_seed: 43}
+  - {train_seed: 44}
+variants: [full, clean, random-control]
+folds: [1, 2, 3, 4, 5]
+urban_data_dir: data/UrbanSound8K
+esc50_data_dir: data/ESC-50
+source_output_dir: artifacts/transfer_source
+target_output_dir: artifacts/transfer_target
+source_validation:
+  fraction: 0.1
+  seed_offset: 10000
+target_validation:
+  fraction_of_outer_train: 0.1111111111111111
+  seed_offset: 20000
+training:
+  batch_size: 64
+  learning_rate: 0.001
+  mixup_alpha: 1.0
+  max_epochs: 1000
+  patience: 50
+  lookahead_alpha: 0.5
+  lookahead_k: 5
+  num_workers: 4
+mlflow:
+  tracking_uri: mlruns
+  source_experiment_name: E8-transfer-source
+  target_experiment_name: E8-transfer-target
+evaluation:
+  bootstrap_samples: 2000
+  bootstrap_seed: 123

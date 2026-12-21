@@ -1,0 +1,43 @@
+name: CPU checks
+
+'on':
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Unit tests and Colab bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      CUDA_VISIBLE_DEVICES: ''
+      MPLBACKEND: Agg
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install CPU dependencies
+        run: |
+          torch_requirement=$(grep '^torch==' requirements.txt)
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "$torch_requirement"
+          python -m pip install -r requirements.txt
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+      - name: Verify generated Colab bundle
+        run: |
+          python e8.py bundle --output "$RUNNER_TEMP/e8-colab.zip"
+          unzip -q "$RUNNER_TEMP/e8-colab.zip" -d "$RUNNER_TEMP/e8-colab"
+          cd "$RUNNER_TEMP/e8-colab"
+          for command in run corrected evaluate transfer evaluate-transfer pipeline transfer-pipeline; do
+            python e8.py "$command" --help
+          done

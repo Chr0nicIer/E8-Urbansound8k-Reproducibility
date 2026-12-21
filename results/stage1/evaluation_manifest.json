@@ -1,0 +1,17 @@
+{
+  "controlled_experiments": [
+    "official_corrected",
+    "random_corrected"
+  ],
+  "repeats_per_experiment": 3,
+  "leakage_units": [
+    "fsID",
+    "(fsID, classID)"
+  ],
+  "official_overlap_policy": "Official folds are preserved; (fsID, classID) overlap is rejected, while cross-class fsID overlap is recorded",
+  "primary_effect_scope": "Difference between random and official evaluation protocols; not a fully isolated causal effect of recording overlap",
+  "bootstrap_samples": 2000,
+  "bootstrap_seed": 123,
+  "bootstrap_cluster": "fsID",
+  "uncertainty_scope": "Cluster bootstrap describes recording-level sampling variability conditional on three paired runs; split-seed and training-seed effects are not separately identified"
+}

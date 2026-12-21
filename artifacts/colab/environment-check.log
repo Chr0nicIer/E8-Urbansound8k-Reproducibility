@@ -1,0 +1,6 @@
+Python: 3.8.20
+PyTorch: 1.6.0
+CUDA build: 10.2
+CUDA available: True
+GPU: Tesla T4
+CUDA computation OK: -0.012607892975211143
