@@ -40,11 +40,13 @@ def provision(run):
                         ignore=shutil.ignore_patterns(".git", "__pycache__"))
         data = pending / "data"
         data.mkdir(exist_ok=True)
-        for source in (ROOT / "data").iterdir():
-            if source.name != "summaries":
-                link = data / source.name
-                if not link.is_symlink():
-                    link.symlink_to(source.resolve(), target_is_directory=source.is_dir())
+        available_data = ROOT / "data"
+        if available_data.is_dir():
+            for source in available_data.iterdir():
+                if source.name != "summaries":
+                    link = data / source.name
+                    if not link.is_symlink():
+                        link.symlink_to(source.resolve(), target_is_directory=source.is_dir())
         pending.rename(snapshot)
     return snapshot
 

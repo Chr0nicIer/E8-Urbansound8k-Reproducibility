@@ -12,7 +12,7 @@
 
 Аудит выявил 94 общих идентификатора и 106 из 2000 клипов ESC-50. На общих клипах `full − clean` дал **+1,57 п.п.** при ставке +1–5 п.п., по всему ESC-50 — **+0,60 п.п.** при ставке 0–2 п.п. По средней accuracy `random-control` ближе к `full` (0,73 п.п.), чем к `clean` (1,33 п.п.). Это верно для двух из трёх сидов. Все три 95% интервала `full − clean` на общих клипах включают ноль. У `random-control − clean` прибавка на общих клипах составила +4,40 п.п. с интервалами, включающими или касающимися нуля. На остальных клипах средняя разница +1,16 п.п. Устойчивый причинный эффект общих записей не установлен. Парный bootstrap по `src_file` рассчитывается отдельно для каждого сида и условен на обученных моделях. Сводка показывает среднее и SD между повторами. Разница средних accuracy по фолдам относится к полному ESC-50.
 
-Гипотезы и ставки см. в [pre-registration](../docs/pre-registration.md), решения — в [журнале](../docs/DECISIONS.md), план дополнительной проверки — в [Stage 3 follow-up](../docs/stage3-follow-up.md). Отдельный финальный PDF на 6–10 страниц требуется по [постановке курса](../docs/project.md#51-отчёт-610-страниц-без-приложений-pdf) и в репозитории пока отсутствует.
+Гипотезы и ставки см. в [pre-registration](../docs/pre-registration.md), решения — в [журнале](../docs/DECISIONS.md), план дополнительной проверки — в [Stage 3 follow-up](../docs/stage3-follow-up.md). [Финальный отчёт (PDF)](../docs/report/report.pdf).
 
 ## Указатель таблиц
 
@@ -20,19 +20,19 @@
 |---|---|---|
 | Original CNN10, средняя accuracy по фолдам и разброс для каждого сида | [original_summary.csv](stage1/original_summary.csv) | [Stage 1](#пересборка-из-готовых-релизов) из трёх original-отчётов |
 | Corrected, метрики каждого повтора и сводка протоколов | [metrics_by_repeat.csv](stage1/metrics_by_repeat.csv), [summary.csv](stage1/summary.csv) | Stage 1 из predictions |
-| Разница random − official и парные интервалы | [official_vs_random.csv](stage1/official_vs_random.csv), [official_vs_random_summary.csv](stage1/official_vs_random_summary.csv) | Stage 1 из предсказаний для совпадающих клипов |
-| Сравнение выбора эпохи по test и validation | [best_on_test_comparison.csv](stage1/best_on_test_comparison.csv) | Stage 1 из original-отчётов и corrected predictions |
-| Пересечения в официальных фолдах | [official_fsid_overlap.csv](stage1/official_fsid_overlap.csv) | Stage 1 из official corrected predictions |
-| Точность по классам и подгруппам с пересечениями | [leakage_subgroups.csv](stage1/leakage_subgroups.csv), [random_leakage_by_class.csv](stage1/random_leakage_by_class.csv), [leakage_by_class.csv](stage1/leakage_by_class.csv) | Stage 1 из corrected predictions и столбцов аудита |
+| Разница random − official и парные интервалы | [random_minus_official_by_repeat.csv](stage1/random_minus_official_by_repeat.csv), [random_minus_official_summary.csv](stage1/random_minus_official_summary.csv) | Stage 1 из предсказаний для совпадающих клипов |
+| Сравнение выбора эпохи по test и validation | [original_vs_official_corrected.csv](stage1/original_vs_official_corrected.csv) | Stage 1 из original-отчётов и corrected predictions |
+| Пересечения в официальных фолдах | [official_fold_fsid_overlap.csv](stage1/official_fold_fsid_overlap.csv) | Stage 1 из official corrected predictions |
+| Точность по классам и подгруппам с пересечениями | [random_overlap_subgroups.csv](stage1/random_overlap_subgroups.csv), [random_overlap_by_class.csv](stage1/random_overlap_by_class.csv), [official_vs_random_by_class.csv](stage1/official_vs_random_by_class.csv) | Stage 1 из corrected predictions и столбцов аудита |
 | Параметры и границы сравнения Stage 1 | [evaluation_manifest.json](stage1/evaluation_manifest.json) | Stage 1 из YAML и числа повторов |
-| Девять предобучений и описание пересечений US8K с ESC-50 | [source_summary.csv](stage2/source_summary.csv), [transfer_metadata.json](stage2/transfer_metadata.json) | [Stage 2](#пересборка-из-готовых-релизов) из `run.json` и `source_manifest.json` |
+| Девять предобучений и описание пересечений US8K с ESC-50 | [source_pretraining_summary.csv](stage2/source_pretraining_summary.csv), [transfer_metadata.json](stage2/transfer_metadata.json) | [Stage 2](#пересборка-из-готовых-релизов) из `run.json` и `source_manifest.json` |
 | Метрики ESC-50 по повторам и общая сводка | [metrics_by_repeat.csv](stage3/metrics_by_repeat.csv), [summary.csv](stage3/summary.csv) | Stage 3 из predictions по пяти фолдам каждого повтора |
-| Парные контрасты, 95% интервалы и сводка между сидами | [comparisons.csv](stage3/comparisons.csv), [comparison_summary.csv](stage3/comparison_summary.csv) | Stage 3 из совпадающих клипов внутри каждого сида |
+| Парные контрасты, 95% интервалы и сводка между сидами | [paired_comparisons_by_repeat.csv](stage3/paired_comparisons_by_repeat.csv), [paired_comparison_summary.csv](stage3/paired_comparison_summary.csv) | Stage 3 из совпадающих клипов внутри каждого сида |
 | Протокол и границы оценок transfer | [evaluation_manifest.json](stage3/evaluation_manifest.json) | Stage 3 из transfer YAML и способа группировки |
 
 [График Stage 1](stage1/official_vs_random.svg) построен по `summary.csv`. Он показывает среднюю test accuracy по фолдам и выборочное стандартное отклонение между тремя повторами. Его можно воспроизвести в [ноутбуке анализа](../notebooks/04_analysis.ipynb).
 
-На Stage 1 команда `evaluate` генерирует **10 CSV и один JSON**. Для основной оценки обычно достаточно `original_summary.csv`, `summary.csv`, `official_vs_random.csv` и `best_on_test_comparison.csv`. Остальные сохраняют разбивку по сидам, сводку разницы и диагностику пересечений. В частности, два файла по классам отвечают на разные вопросы: `leakage_by_class.csv` сравнивает official и random, а `random_leakage_by_class.csv` делит только random на подгруппы с пересечением и без него.
+На Stage 1 команда `evaluate` генерирует **10 CSV и один JSON**. Для основной оценки обычно достаточно `original_summary.csv`, `summary.csv`, `random_minus_official_by_repeat.csv` и `original_vs_official_corrected.csv`. Остальные сохраняют разбивку по сидам, сводку разницы и диагностику пересечений. В частности, два файла по классам отвечают на разные вопросы: `official_vs_random_by_class.csv` сравнивает official и random, а `random_overlap_by_class.csv` делит только random на подгруппы с пересечением и без него.
 
 ## Источники и версии
 
@@ -59,6 +59,8 @@
 ## Пересборка из готовых релизов
 
 Из корня проекта в bash с активированным **controlled** окружением выполните блок ниже. Для каждого ZIP нужны только отчёты, предсказания и метаданные, которые уже находятся в архиве. Если ZIP лежат в другом месте, подставьте их пути в первые три переменные. Блок записывает пересобранные сводки во временный каталог.
+
+В выпущенных ZIP сводки лежат под именами, действовавшими на момент выпуска. Блок ниже пересчитывает таблицы из исходных артефактов и сравнивает их с файлами под текущими именами в `results/`.
 
 ```bash
 (

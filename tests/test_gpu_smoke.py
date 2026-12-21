@@ -4,6 +4,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -13,9 +14,15 @@ from src.pipeline import smoke
 class GpuSmokeTests(unittest.TestCase):
     def test_profile_is_small_and_isolated(self):
         with tempfile.TemporaryDirectory() as temporary:
-            project = smoke.prepare_profile(Path(temporary))
+            checkout = Path(temporary) / "checkout-without-data"
+            checkout.mkdir()
+            (checkout / "e8.py").symlink_to(smoke.ROOT / "e8.py")
+            (checkout / "original").symlink_to(smoke.ROOT / "original", target_is_directory=True)
+            with patch("src.pipeline.coordinator.ROOT", checkout):
+                project = smoke.prepare_profile(Path(temporary) / "profile")
             configs = project / "configs"
             self.assertTrue((configs / "gpu-smoke.yaml").is_file())
+            self.assertEqual(list((project / "data").iterdir()), [])
             self.assertFalse((smoke.ROOT / "configs/gpu-smoke.yaml").exists())
             original = yaml.safe_load((configs / "stage1/original_us8k.yaml").read_text())
             self.assertEqual(original["folds"], [1])

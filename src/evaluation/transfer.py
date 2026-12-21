@@ -63,7 +63,7 @@ def evaluate_source(config_path: str | Path, output_dir: str | Path) -> None:
     frame = pd.DataFrame(rows)
     if frame.empty:
         raise ValueError("No source runs configured")
-    frame.to_csv(output_dir / "source_summary.csv", index=False)
+    frame.to_csv(output_dir / "source_pretraining_summary.csv", index=False)
     metadata = {
         "stage": "source",
         "complete_runs": len(frame),
@@ -199,7 +199,7 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
                     row["delta_fold_mean_accuracy"] = fold_means[left_variant] - fold_means["clean"]
                 rows.append(row)
     comparisons = pd.DataFrame(rows)
-    comparisons.to_csv(output_dir / "comparisons.csv", index=False)
+    comparisons.to_csv(output_dir / "paired_comparisons_by_repeat.csv", index=False)
     comparison_summary = comparisons.groupby(["comparison", "subset"]).agg(
         repeats=("repeat", "count"),
         test_clip_count=("test_clip_count", "first"),
@@ -209,7 +209,7 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
         delta_macro_f1_mean=("delta_macro_f1", "mean"),
         delta_fold_mean_accuracy_mean=("delta_fold_mean_accuracy", "mean"),
     ).reset_index()
-    comparison_summary.to_csv(output_dir / "comparison_summary.csv", index=False)
+    comparison_summary.to_csv(output_dir / "paired_comparison_summary.csv", index=False)
     manifest = {
         "target": "ESC-50",
         "variants": list(config["variants"]),
@@ -218,7 +218,7 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
         "primary_comparisons": ["full-clean", "random-control-clean"],
         "subsets": ["all", "overlap", "nonoverlap"],
         "bootstrap_cluster": "src_file",
-        "bootstrap_intervals": "Per paired repeat in comparisons.csv",
+        "bootstrap_intervals": "Per paired repeat in paired_comparisons_by_repeat.csv",
         "uncertainty_scope": "Bootstrap intervals are conditional on the fitted models. The summary reports SD across paired repeats.",
     }
     (output_dir / "evaluation_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

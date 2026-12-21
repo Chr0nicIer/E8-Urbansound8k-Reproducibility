@@ -17,6 +17,6 @@
     "nonoverlap"
   ],
   "bootstrap_cluster": "src_file",
-  "bootstrap_intervals": "Per paired repeat in comparisons.csv",
+  "bootstrap_intervals": "Per paired repeat in paired_comparisons_by_repeat.csv",
   "uncertainty_scope": "Bootstrap intervals are conditional on the fitted models. The summary reports SD across paired repeats."
 }

@@ -347,7 +347,7 @@ def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_di
         evaluation["bootstrap_samples"],
         evaluation["bootstrap_seed"],
     )
-    comparisons.to_csv(output_dir / "official_vs_random.csv", index=False)
+    comparisons.to_csv(output_dir / "random_minus_official_by_repeat.csv", index=False)
     comparison_summary = comparisons.agg(
         {
             "delta_fold_mean_accuracy": ["mean", "std"],
@@ -355,7 +355,7 @@ def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_di
             "delta_pooled_macro_f1": ["mean", "std"],
         }
     )
-    comparison_summary.to_csv(output_dir / "official_vs_random_summary.csv")
+    comparison_summary.to_csv(output_dir / "random_minus_official_summary.csv")
 
     original = load_original_summaries(original_dir)
     original.to_csv(output_dir / "original_summary.csv", index=False)
@@ -365,14 +365,14 @@ def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_di
         best_on_test["fold_accuracy_mean_original"]
         - best_on_test["fold_accuracy_mean_corrected"]
     )
-    best_on_test.to_csv(output_dir / "best_on_test_comparison.csv", index=False)
+    best_on_test.to_csv(output_dir / "original_vs_official_corrected.csv", index=False)
 
     subgroup, random_by_class = make_leakage_analysis(predictions)
-    subgroup.to_csv(output_dir / "leakage_subgroups.csv", index=False)
-    random_by_class.to_csv(output_dir / "random_leakage_by_class.csv", index=False)
-    make_class_comparisons(predictions).to_csv(output_dir / "leakage_by_class.csv", index=False)
+    subgroup.to_csv(output_dir / "random_overlap_subgroups.csv", index=False)
+    random_by_class.to_csv(output_dir / "random_overlap_by_class.csv", index=False)
+    make_class_comparisons(predictions).to_csv(output_dir / "official_vs_random_by_class.csv", index=False)
     make_official_overlap_audit(predictions).to_csv(
-        output_dir / "official_fsid_overlap.csv", index=False
+        output_dir / "official_fold_fsid_overlap.csv", index=False
     )
     manifest = {
         "controlled_experiments": sorted({key[0] for key in predictions}),
