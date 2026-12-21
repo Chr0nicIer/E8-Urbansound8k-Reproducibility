@@ -44,6 +44,28 @@
 
 Пути ведут к локальным копиям. Для пересборки на другой машине нужны три ZIP-релиза. SHA-256 указан в метаданных. Конфиги совпадают со снимками побайтно, версия `original/` закреплена подмодулем.
 
+## Скачать проверочные архивы
+
+Компактные архивы доступны в репозитории и содержат артефакты для проверки опубликованных таблиц без повторного обучения. После клонирования репозитория они находятся в `results/releases/`; размер всех трёх — около 10,2 MiB. Ниже приведены ссылки, точные размеры и контрольные суммы.
+
+| Этап | Архив | Размер | SHA-256 |
+|---|---|---:|---|
+| Stage 1 | [stage1_core.zip](releases/stage1_core.zip) | 4 288 683 байта | `ccecafe152da2468f317f930c48061a4dcb2ea79efb5f998258abc633f2ef247` |
+| Stage 2 | [stage2_transfer_source.zip](releases/stage2_transfer_source.zip) | 381 680 байт | `1259a0cb9afc2711840cc532886c463e9f5799881547ff28268545f3e184fcfe` |
+| Stage 3 | [stage3_transfer_target.zip](releases/stage3_transfer_target.zip) | 6 037 000 байт | `05a793fd73a5335078e5da42773ca086d73386f2ac1587508598453c53dedb61` |
+
+Проверить архивы после клонирования можно так:
+
+```bash
+sha256sum -c <<'EOF'
+ccecafe152da2468f317f930c48061a4dcb2ea79efb5f998258abc633f2ef247  results/releases/stage1_core.zip
+1259a0cb9afc2711840cc532886c463e9f5799881547ff28268545f3e184fcfe  results/releases/stage2_transfer_source.zip
+05a793fd73a5335078e5da42773ca086d73386f2ac1587508598453c53dedb61  results/releases/stage3_transfer_target.zip
+EOF
+```
+
+Архивы содержат predictions, отчёты, метаданные, аудиты и истории, требуемые для пересборки сводок; они не содержат checkpoint-весов. Полная копия весов Stage 3 — отдельный локальный архив примерно 4,62 GiB и для проверки опубликованных таблиц не нужна. Stage 2 сохраняет `run.json`, `source_manifest.json` и `history.csv`; source-предобучение не создаёт `predictions.csv`.
+
 ## Измеренное время
 
 | Задания на V100 | Число | Медиана, мин | Диапазон, мин | Сумма, ч |
@@ -66,9 +88,9 @@
 (
 set -eu
 
-stage1_zip=runs/stage1-v100-fresh/releases/stage1_core.zip
-stage2_zip=runs/releases/stage2_transfer_source.zip
-stage3_zip=runs/releases/stage3_transfer_target.zip
+stage1_zip=results/releases/stage1_core.zip
+stage2_zip=results/releases/stage2_transfer_source.zip
+stage3_zip=results/releases/stage3_transfer_target.zip
 scratch=$(mktemp -d)
 
 python - "$scratch" "$stage1_zip" "$stage2_zip" "$stage3_zip" <<'PY'

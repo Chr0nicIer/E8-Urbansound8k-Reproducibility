@@ -45,6 +45,7 @@ Thumbs.db
 *.tar
 *.tar.gz
 *.zip
+!/results/releases/*.zip
 *.npy
 *.npz
 *.wav

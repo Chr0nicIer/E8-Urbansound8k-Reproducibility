@@ -2,8 +2,9 @@
   "stage": "transfer_source",
   "created_utc": "2026-12-20T20:20:37.736763+00:00",
   "completed_jobs": 9,
-  "contents": "Metrics, predictions, audits, histories and environment; full checkpoints and logs remain on Drive",
+  "contents": "Source run summaries, source manifests, histories and environment; no predictions or checkpoint weights",
   "protocol_fingerprint": "85b49d04c75a8fc0b3baf83afcceade562b633f511760a2ac27ebda8886c43e7",
   "archive_sha256": "1259a0cb9afc2711840cc532886c463e9f5799881547ff28268545f3e184fcfe",
-  "local_archive": "runs/releases/stage2_transfer_source.zip"
+  "local_archive": "runs/releases/stage2_transfer_source.zip",
+  "repository_archive": "results/releases/stage2_transfer_source.zip"
 }

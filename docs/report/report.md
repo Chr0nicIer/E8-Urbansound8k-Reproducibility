@@ -208,12 +208,16 @@ Arnault, Hanssens, Riche. *Urban Sound Classification: striving towards a fair c
 
 ## Приложение. Источники таблиц
 
-| Таблица отчёта | Входные сводки и команда |
-|---|---|
-| CNN10 | `stage1/original_summary.csv` · `e8.py evaluate` |
-| Выбор эпохи | `stage1/original_vs_official_corrected.csv` · `e8.py evaluate` |
-| Разбиения | `stage1/summary.csv`, `random_minus_official_summary.csv` · `e8.py evaluate` |
-| Перенос и контрасты | `stage3/summary.csv`, `paired_comparison_summary.csv` · `e8.py evaluate-transfer target` |
-| Время | `state.json` воркеров · раздел «Измеренное время» в `results/README.md` |
+Номера строк CSV ниже считаются без строки заголовка. Исходные predictions и отчёты находятся в ZIP под `results/releases/`; команды с распаковкой, SHA-256 и побайтным сравнением описаны в `results/README.md`.
 
-Полные команды пересборки и таблицы находятся в `results/README.md`. Настройки Stage 1 сохранены в `configs/stage1/`, настройки переноса — в `configs/transfer_esc50.yaml`.
+| Результат | Протокол и конфиг | Исходные файлы в ZIP | Итоговая таблица и строки |
+|---|---|---|---|
+| Original CNN10, 84,12% | Official best-on-test; `configs/stage1/original_us8k.yaml`; сиды 42/43/44, десять фолдов | `stage1_core.zip`: `results/original_us8k/seed_*/fold_*/report-entry.txt` | `stage1/original_summary.csv`, строки 2–4; 84,12% — среднее трёх строк; `e8.py evaluate` читает original-отчёты и corrected configs |
+| Official против random, +16,37 п.п. | `configs/stage1/official_corrected.yaml` и `configs/stage1/random_corrected.yaml`; по три повтора, десять фолдов | `stage1_core.zip`: `results/{official_corrected,random_corrected}/repeat_XX/fold_YY/predictions.csv` | `stage1/summary.csv`, строки 2–3: accuracy и overlap 0%/85,78%; `stage1/random_minus_official_summary.csv`, строка 2: fold-mean и pooled-разность; `e8.py evaluate` |
+| Original против official corrected | `configs/stage1/original_us8k.yaml` и `configs/stage1/official_corrected.yaml`; сравнение процедур целиком | Original per-fold `report-entry.txt` и official corrected predictions из Stage 1 ZIP | `stage1/original_vs_official_corrected.csv`, строки 2–4; `e8.py evaluate` |
+| Девять предобучений Stage 2 | `configs/transfer_esc50.yaml`; full, clean, random-control × три сида | Stage 2 ZIP: `results/transfer_source/{variant}/seed_*/run.json`, `source_manifest.json`, `history.csv` | `stage2/source_pretraining_summary.csv`, строки 2–10; `e8.py evaluate-transfer source`. В Stage 2 predictions не создаются |
+| Метрики и контрасты ESC-50 | `configs/transfer_esc50.yaml`; три варианта × три повтора × пять фолдов | Stage 3 ZIP: `results/transfer_target/{variant}/repeat_XX/fold_YY/predictions.csv` | `stage3/summary.csv`, строки 2–4; `stage3/paired_comparison_summary.csv`: строки 2/4 — full−clean по всем/общим клипам, 5/7 — random-control−clean; строки 4/7 содержат 106 клипов и 94 группы `src_file`; `e8.py evaluate-transfer target` |
+| Парные 95% интервалы full − clean на overlap | Тот же Stage 3 protocol; парный cluster bootstrap по `src_file` отдельно на каждый сид | Предсказания Stage 3 ZIP для соответствующих повторов и вариантов | `stage3/paired_comparisons_by_repeat.csv`, строки 3, 9 и 15; `e8.py evaluate-transfer target` |
+| Сумма GPU-времени 46,05 ч | Сохранённые задания всех трёх стадий | `state.json` в каждом ZIP, записи `jobs[*].runtime_seconds` и `jobs[*].status` | Разбивка по протоколам в [измеренном времени](../../results/README.md#измеренное-время) |
+
+Stage 1 содержит 60 corrected prediction-файлов и оригинальные отчёты для трёх сидов. Stage 2 содержит девять записей предобучения, манифесты выборок и истории, но не predictions и не checkpoint-веса. Stage 3 содержит 45 наборов тестовых predictions. Три компактных ZIP достаточны для пересборки метрик; веса для продолжения обучения хранятся отдельно.
