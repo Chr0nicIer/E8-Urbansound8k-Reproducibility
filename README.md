@@ -4,7 +4,7 @@
 
 Проект воспроизводит CNN10 from scratch из Table I статьи Arnault et al., измеряет разницу между официальным и случайным разбиением UrbanSound8K и проверяет влияние совпадающих источников записи на перенос в ESC-50.
 
-[Статья](https://arxiv.org/abs/2010.11805) · [Pre-registration](docs/pre-registration.md) · [Методология](docs/methodology.md) · [Журнал решений](docs/DECISIONS.md) · [Отчёт](docs/report.md) · [Требования курса](docs/project.md)
+[Статья](https://arxiv.org/abs/2010.11805) · [Pre-registration](docs/pre-registration.md) · [Протоколы и результаты](results/README.md) · [Журнал решений](docs/DECISIONS.md) · [Требования курса](docs/project.md)
 
 ## Результаты
 
@@ -18,7 +18,7 @@ Stage 1 и Stage 2 независимы. Stage 3 использует прове
 
 ## Основной запуск нового прогона
 
-Рекомендуемый маршрут для нового полного прогона — координатор на одной Linux-машине с GPU. Сначала выполните [настройку окружений и данных](docs/reproduction.md), затем из корня проекта запустите:
+Рекомендуемый маршрут для нового полного прогона — координатор на одной Linux-машине с GPU. Сначала выполните [настройку окружений и данных](docs/run-from-scratch.md#окружение-и-данные), затем из корня проекта запустите:
 
 ```bash
 .venv/bin/python e8.py run --stage all --run-root runs/e8-run
@@ -28,8 +28,7 @@ Stage 1 и Stage 2 независимы. Stage 3 использует прове
 
 - [Vast и локальный Linux с нуля](docs/run-from-scratch.md) — SSH, окружения, данные, запуск на нескольких GPU и скачивание результатов.
 - [Colab](docs/colab.md) — запуск через ноутбуки и Google Drive.
-- [Один фолд и ручные команды](docs/reproduction.md#поэтапный-запуск) — для проверки отдельного эксперимента.
-- [Карта файлов](docs/run-layout.md) — где лежат логи, чекпоинты, веса и релизы.
+- [План продолжения Stage 3](docs/stage3-follow-up.md) — контроль общих записей и бюджет.
 
 ## Где лежит код
 

@@ -1,54 +1,18 @@
-# Запуск в Colab
+# Запуск в Google Colab
 
-Этот маршрут использует ноутбуки и Google Drive. Для запуска на одной Linux-машине с любым числом видимых GPU используйте [инструкцию для Vast и локального Linux](run-from-scratch.md). В Colab один worker работает на одном runtime. Для параллельного запуска нужны независимые runtime с отдельными ID. Выдача GPU и длительность сессий зависят от доступности ресурсов и лимитов аккаунта. [FAQ Google Colab](https://research.google.com/colaboratory/faq.html)
+Каждый независимый runtime Colab запускает один worker. Доступность GPU и длительность сессии зависят от аккаунта и ресурсов. Для нескольких карт на одной Linux-машине см. [запуск на Linux](run-from-scratch.md). [FAQ Colab](https://research.google.com/colaboratory/faq.html)
 
-### 1. Подготовить код
+1. В корне репозитория выполните `python e8.py bundle`. Чтобы одновременно обновить три ноутбука, используйте `python e8.py notebooks`. Загрузите `dist/e8-colab-code.zip` в `Мой диск/E8/code/e8-colab-code.zip`. Для новой серии рядом со старой задайте всем ноутбукам отдельный `DRIVE`, например `Path('/content/drive/MyDrive/E8-new')`, и используйте соответствующую папку `code/`. До завершения серии сохраняйте тот же ZIP.
+2. Откройте нужный ноутбук, выберите GPU и задайте `NUM_WORKERS=1`, `WORKER_ID=0` для одной сессии. Для N сессий задайте всем одинаковое N и разные ID от 0 до N−1. Stage 1 требует совместимой с PyTorch 1.6/CUDA 10.2 карты, например T4. Ноутбуки монтируют Drive, распаковывают код, проверяют закреплённый original и устанавливают Python 3.11, а для Stage 1 также Python 3.8.
+3. Выполните ячейки по порядку. При пустом кеше сначала подготовьте данные в одном runtime. Stage 1–2 используют `E8/cache/UrbanSound8K-prepared.tar.gz`, Stage 3 — `E8/cache/ESC-50-prepared.tar.gz`. Для пилота задайте `MAX_JOBS=1`, затем верните `None` и повторите конфигурационную и следующие ячейки. `SESSION_HOURS` — внутренний бюджет сессии. Colab может закрыть её раньше.
+4. После сбоя запустите ячейки заново с теми же ID/N. Original повторяет прерванный фолд, corrected/transfer продолжаются с `resume.pt`. Он хранит модель, optimizer, Mixup, DataLoader и RNG. После завершения всех воркеров повторите ячейку запуска и агрегации у worker 0, если этот worker завершился первым. Ноутбук проверяет задания, ZIP и SHA-256.
 
-Из корня репозитория:
+| Этап | Ноутбук | Заданий | Состояние воркеров внутри `E8/` | ZIP внутри `E8/releases/` |
+|---|---|---:|---|---|
+| 1 | `01_reproduction.ipynb` | 90 | `results/workers/worker_XX/state.json` | `stage1_core.zip` |
+| 2 | `02_pretraining.ipynb` | 9 | `transfer/source/workers/worker_XX/state.json` | `stage2_transfer_source.zip` |
+| 3 | `03_transfer.ipynb` | 45 | `transfer/target/workers/worker_XX/state.json` | `stage3_transfer_target.zip` |
 
-```bash
-python e8.py notebooks
-```
+Stage 1 импортирует завершённый original seed 42, если он есть на Drive. Исторический `E8_Colab_From_Scratch.ipynb` из pre-registration теперь лежит как [00_original_baseline.ipynb](../notebooks/00_original_baseline.ipynb). Stage 2 независим от Stage 1. Для Stage 3 сохраните `E8/transfer/source/combined/` с проверенными архивами и состоянием Stage 2. Количество сессий Stage 3 выбирается отдельно при первом запуске.
 
-Команда пересобирает `dist/e8-colab-code.zip` и обновляет три ноутбука в `notebooks/`. Чтобы собрать только ZIP, используйте `python e8.py bundle`. Загрузите ZIP вручную в:
-
-```text
-Мой диск/E8/code/e8-colab-code.zip
-```
-
-Не заменяйте ZIP до завершения текущего этапа: fingerprint кода проверяется при resume.
-
-Для совершенно нового прогона Drive должен иметь отдельные каталоги состояния. Если в `Мой диск/E8` уже лежит прежний прогон, в первой конфигурационной ячейке всех ноутбуков задайте единый новый корень, например `DRIVE = Path('/content/drive/MyDrive/E8-new')`, и положите ZIP в `E8-new/code/`. Пути в таблице ниже даны для стандартного корня `E8`.
-
-### 2. Выполнить этапы
-
-| Этап | Notebook | Задания | Release |
-|---|---|---:|---|
-| 1 | `01_reproduction.ipynb` | 90: original и corrected | `E8/releases/stage1_core.zip` |
-| 2 | `02_pretraining.ipynb` | 9 source-предобучений | `E8/releases/stage2_transfer_source.zip` |
-| 3 | `03_transfer.ipynb` | 45 fine-tuning и анализ | `E8/releases/stage3_transfer_target.zip` |
-
-Для каждого этапа:
-
-1. Откройте соответствующий ноутбук в Colab. В меню «Среда выполнения → Сменить среду выполнения» выберите GPU. Для Stage 1 нужна карта, совместимая с оригинальным PyTorch 1.6/CUDA 10.2, например T4. Название и доступность карты проверяются в первых ячейках.
-2. В конфигурационной ячейке для одного runtime задайте `NUM_WORKERS = 1` и `WORKER_ID = 0`. Для N независимых runtime создайте N копий этого ноутбука и задайте в них одинаковое `NUM_WORKERS = N` и уникальные `WORKER_ID = 0 … N−1`. Каждый runtime должен иметь свой worker; число workers фиксируйте до первой попытки этапа.
-3. Выполните ячейки по порядку и подтвердите подключение Google Drive. Ноутбук распакует архив кода, закрепит оригинальный коммит и установит окружения. Stage 1 создаёт Python 3.8 и 3.11, Stage 2–3 используют Python 3.11.
-4. Ячейка данных восстановит подготовленные признаки из `E8/cache/` либо скачает и подготовит данные и сохранит архив. Если кеша ещё нет, для каждого датасета сначала проведите через ячейку подготовки один runtime, затем подключите остальные. Это экономит повторную загрузку и подготовку. Stage 1 и 2 используют `UrbanSound8K-prepared.tar.gz`, Stage 3 — `ESC-50-prepared.tar.gz`.
-5. Для пилота оставьте выбранные ID/N и поставьте `MAX_JOBS = 1`. После успешного задания верните `MAX_JOBS = None` и выполните конфигурационную и последующие ячейки с тем же каталогом на Drive. `SESSION_HOURS` задаёт внутренний бюджет ноутбука от конфигурационной ячейки. Закрытие runtime по лимиту Colab может произойти раньше.
-6. После завершения всех workers агрегацию выполняет worker 0. Если он закончил раньше остальных и увидел «Агрегация ожидает завершения всех workers», повторите ячейку запуска и агрегации на worker 0 после завершения остальных. Если его runtime уже завершился, повторите ноутбук с прежними ID/N. Ждите ZIP и файл `.zip.sha256` в `E8/releases/`.
-
-Stage 1 импортирует завершённый original seed 42, если он есть на Drive. Stage 2 независим от Stage 1. Stage 3 запускается только после девяти проверенных результатов Stage 2.
-
-Для Stage 3 оставьте на Drive `E8/transfer/source/combined/` с состоянием и архивами весов Stage 2. Одного ZIP-релиза Stage 2 с таблицами для запуска Stage 3 недостаточно. Число runtime у Stage 3 можно выбрать отдельно при его первом запуске.
-
-### 3. Возобновление и результаты
-
-- Original возобновляется по завершённым фолдам.
-- Corrected и transfer — после последней сохранённой эпохи: модель, optimizer, Mixup, DataLoader и RNG сохраняются в `resume.pt`.
-- Каждый завершённый результат проверяется по содержимому, ZIP и SHA-256.
-- Releases содержат таблицы, predictions, истории, аудиты и окружение. Полные checkpoints, логи и MLflow остаются на Drive.
-
-Статусы Stage 1 находятся в `E8/results/workers/worker_XX/state.json`, Stage 2 и 3 — в `E8/transfer/source/workers/worker_XX/state.json` и `E8/transfer/target/workers/worker_XX/state.json`. После скачивания релиза и его sidecar в один локальный каталог проверьте их командой `sha256sum -c ИМЯ_РЕЛИЗА.zip.sha256`. Для пересборки таблиц используйте [указатель результатов](../results/README.md).
-
-Для воспроизведения старого baseline отдельно сохранён `notebooks/00_original_baseline.ipynb`; для полного плана он не нужен.
-
+ZIP-релизы содержат таблицы, предсказания, истории, аудиты и окружение. Полные веса, логи и MLflow остаются в рабочем дереве Drive. Скачайте ZIP и его `.zip.sha256` в один каталог и выполните `sha256sum -c ИМЯ_РЕЛИЗА.zip.sha256`. [Пересборка таблиц](../results/README.md#пересборка-из-готовых-релизов)
