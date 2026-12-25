@@ -1,32 +1,37 @@
+"""Aggregate and compare ESC-50 transfer and US8K source results."""
+
+from __future__ import annotations
+
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import pandas as pd
 import yaml
-from sklearn.metrics import accuracy_score, f1_score
+from sklearn.metrics import accuracy_score
 
-from src.evaluation.core import cluster_interval
+from src.evaluation.core import (
+    classification_metrics,
+    cluster_interval,
+    resolve_from_root,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def metrics(frame):
-    if frame.empty:
-        return {"accuracy": float("nan"), "macro_f1": float("nan"), "count": 0}
-    return {
-        "accuracy": float(accuracy_score(frame["y_true"], frame["y_pred"])),
-        "macro_f1": float(f1_score(frame["y_true"], frame["y_pred"], average="macro", zero_division=0)),
-        "count": int(len(frame)),
-    }
-
-
-def load_config(config_path: str | Path) -> dict:
+def load_config(config_path: str | Path) -> dict[str, Any]:
     with open(config_path) as file:
         return yaml.safe_load(file)
 
 
-def evaluate_source(config_path: str | Path, output_dir: str | Path) -> None:
+def evaluate_source(
+    config_path: str | Path,
+    output_dir: str | Path,
+    *,
+    project_root: str | Path | None = None,
+) -> None:
     config = load_config(config_path)
+    root = Path(project_root).resolve() if project_root is not None else ROOT
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -34,7 +39,7 @@ def evaluate_source(config_path: str | Path, output_dir: str | Path) -> None:
     for variant in config["variants"]:
         for repeat_index, repeat in enumerate(config["repeats"]):
             seed = repeat["train_seed"]
-            directory = ROOT / config["source_output_dir"] / variant / f"seed_{seed}"
+            directory = resolve_from_root(config["source_output_dir"], root) / variant / f"seed_{seed}"
             summary_path = directory / "run.json"
             manifest_path = directory / "source_manifest.json"
             if not summary_path.exists() or not manifest_path.exists():
@@ -63,20 +68,21 @@ def evaluate_source(config_path: str | Path, output_dir: str | Path) -> None:
     frame = pd.DataFrame(rows)
     if frame.empty:
         raise ValueError("No source runs configured")
-    frame.to_csv(output_dir / "source_pretraining_summary.csv", index=False)
+    _ = frame.to_csv(output_dir / "source_pretraining_summary.csv", index=False)
     metadata = {
         "stage": "source",
         "complete_runs": len(frame),
         "variants": list(config["variants"]),
         "seeds": [repeat["train_seed"] for repeat in config["repeats"]],
         "shared_fsids": shared_fsids,
-        "shared_fsid_count": len(shared_fsids),
+        "shared_fsid_count": len(shared_fsids or []),
         "esc50_commit": config["esc50_commit"],
     }
-    (output_dir / "transfer_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    _ = (output_dir / "transfer_metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
 
 
-def load_target_predictions(config):
+def load_target_predictions(config: dict[str, Any], project_root: str | Path | None = None):
+    root = Path(project_root).resolve() if project_root is not None else ROOT
     predictions = {}
     rows = []
     for variant in config["variants"]:
@@ -84,8 +90,7 @@ def load_target_predictions(config):
             frames = []
             for fold in config["folds"]:
                 path = (
-                    ROOT
-                    / config["target_output_dir"]
+                    resolve_from_root(config["target_output_dir"], root)
                     / variant
                     / f"repeat_{repeat_index:02d}"
                     / f"fold_{fold:02d}"
@@ -113,7 +118,7 @@ def load_target_predictions(config):
                 ("overlap", combined[combined["urban_overlap"]]),
                 ("nonoverlap", combined[~combined["urban_overlap"]]),
             ):
-                values = metrics(frame)
+                values = classification_metrics(frame)
                 row[f"{subset}_accuracy"] = values["accuracy"]
                 row[f"{subset}_macro_f1"] = values["macro_f1"]
                 row[f"{subset}_count"] = values["count"]
@@ -121,7 +126,7 @@ def load_target_predictions(config):
     return predictions, pd.DataFrame(rows)
 
 
-def bootstrap_difference(left, right, samples, seed):
+def bootstrap_difference(left: pd.DataFrame, right: pd.DataFrame, samples: int, seed: int) -> dict[str, Any]:
     paired = left[["source_index", "src_file", "correct"]].merge(
         right[["source_index", "correct"]],
         on="source_index",
@@ -152,11 +157,18 @@ def bootstrap_difference(left, right, samples, seed):
     }
 
 
-def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
+def evaluate_target(
+    config_path: str | Path,
+    output_dir: str | Path,
+    *,
+    project_root: str | Path | None = None,
+) -> None:
     config = load_config(config_path)
+    if not config["variants"] or not config["repeats"]:
+        raise ValueError("Target evaluation requires non-empty variants and repeats")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    predictions, repeat_metrics = load_target_predictions(config)
+    predictions, repeat_metrics = load_target_predictions(config, project_root)
     repeat_metrics.to_csv(output_dir / "metrics_by_repeat.csv", index=False)
     summary = repeat_metrics.groupby("variant").agg(
         repeats=("repeat", "count"),
@@ -168,12 +180,18 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
         overlap_accuracy_mean=("overlap_accuracy", "mean"),
         nonoverlap_accuracy_mean=("nonoverlap_accuracy", "mean"),
     ).reset_index()
-    summary.to_csv(output_dir / "summary.csv", index=False)
+    _ = summary.to_csv(output_dir / "summary.csv", index=False)
     rows = []
     samples = config["evaluation"]["bootstrap_samples"]
     bootstrap_seed = config["evaluation"]["bootstrap_seed"]
+    variants = set(config["variants"])
+    comparison_specs = [
+        (comparison, left_variant)
+        for comparison, left_variant in (("full-clean", "full"), ("random-control-clean", "random-control"))
+        if left_variant in variants and "clean" in variants
+    ]
     for repeat_index in range(len(config["repeats"])):
-        for comparison, left_variant in (("full-clean", "full"), ("random-control-clean", "random-control")):
+        for comparison, left_variant in comparison_specs:
             left = predictions[(left_variant, repeat_index)]
             right = predictions[("clean", repeat_index)]
             for subset in ("all", "overlap", "nonoverlap"):
@@ -189,7 +207,7 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
                     "repeat": repeat_index,
                     "comparison": comparison,
                     "subset": subset,
-                    "delta_macro_f1": metrics(left_subset)["macro_f1"] - metrics(right_subset)["macro_f1"],
+                    "delta_macro_f1": classification_metrics(left_subset)["macro_f1"] - classification_metrics(right_subset)["macro_f1"],
                     **bootstrap_difference(left_subset, right_subset, samples, bootstrap_seed + repeat_index),
                 }
                 if subset == "all":
@@ -198,8 +216,15 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
                     ].set_index("variant")["fold_accuracy_mean"]
                     row["delta_fold_mean_accuracy"] = fold_means[left_variant] - fold_means["clean"]
                 rows.append(row)
-    comparisons = pd.DataFrame(rows)
-    comparisons.to_csv(output_dir / "paired_comparisons_by_repeat.csv", index=False)
+    if rows:
+        comparisons = pd.DataFrame(rows)
+    else:
+        comparisons = pd.DataFrame(columns=cast(Any, [
+            "repeat", "comparison", "subset", "delta_macro_f1", "delta_accuracy",
+            "ci_95_lower", "ci_95_upper", "test_clip_count", "bootstrap_samples",
+            "src_file_clusters", "delta_fold_mean_accuracy",
+        ]))
+    _ = comparisons.to_csv(output_dir / "paired_comparisons_by_repeat.csv", index=False)
     comparison_summary = comparisons.groupby(["comparison", "subset"]).agg(
         repeats=("repeat", "count"),
         test_clip_count=("test_clip_count", "first"),
@@ -209,16 +234,16 @@ def evaluate_target(config_path: str | Path, output_dir: str | Path) -> None:
         delta_macro_f1_mean=("delta_macro_f1", "mean"),
         delta_fold_mean_accuracy_mean=("delta_fold_mean_accuracy", "mean"),
     ).reset_index()
-    comparison_summary.to_csv(output_dir / "paired_comparison_summary.csv", index=False)
+    _ = comparison_summary.to_csv(output_dir / "paired_comparison_summary.csv", index=False)
     manifest = {
         "target": "ESC-50",
         "variants": list(config["variants"]),
         "runs_per_variant": len(config["repeats"]) * len(config["folds"]),
         "total_target_runs": len(config["variants"]) * len(config["repeats"]) * len(config["folds"]),
-        "primary_comparisons": ["full-clean", "random-control-clean"],
+        "primary_comparisons": [comparison for comparison, _ in comparison_specs],
         "subsets": ["all", "overlap", "nonoverlap"],
         "bootstrap_cluster": "src_file",
         "bootstrap_intervals": "Per paired repeat in paired_comparisons_by_repeat.csv",
         "uncertainty_scope": "Bootstrap intervals are conditional on the fitted models. The summary reports SD across paired repeats.",
     }
-    (output_dir / "evaluation_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    _ = (output_dir / "evaluation_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

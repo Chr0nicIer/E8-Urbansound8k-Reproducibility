@@ -1,0 +1,43 @@
+{
+  "typeCheckingMode": "recommended",
+  "pythonVersion": "3.11",
+  "venvPath": ".",
+  "venv": ".venv",
+  "include": [
+    "e8.py",
+    "src",
+    "scripts",
+    "tests"
+  ],
+  "exclude": [
+    "original",
+    ".venv",
+    ".venv-original",
+    "**/__pycache__"
+  ],
+  "extraPaths": [
+    "original"
+  ],
+  "reportAny": "none",
+  "reportExplicitAny": "none",
+  "reportUnknownMemberType": "none",
+  "reportUnknownArgumentType": "none",
+  "reportUnknownVariableType": "none",
+  "reportUnknownParameterType": "none",
+  "reportUnknownLambdaType": "none",
+  "reportMissingParameterType": "none",
+  "reportMissingTypeStubs": "none",
+  "reportImplicitStringConcatenation": "none",
+  "reportUnannotatedClassAttribute": "none",
+  "executionEnvironments": [
+    {
+      "root": "tests",
+      "extraPaths": [
+        ".",
+        "original"
+      ],
+      "reportPrivateUsage": "none",
+      "reportPrivateLocalImportUsage": "none"
+    }
+  ]
+}

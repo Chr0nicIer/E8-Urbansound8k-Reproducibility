@@ -40,7 +40,7 @@
 |---|---|---|
 | Stage 1 | [Метаданные ZIP](stage1/release.json). Снимок `runs/stage1-v100-fresh/code` даёт тот же отпечаток протокола, который указан в релизе. | [Original](../configs/stage1/original_us8k.yaml), [official corrected](../configs/stage1/official_corrected.yaml), [random corrected](../configs/stage1/random_corrected.yaml) |
 | Stage 2 | [Метаданные ZIP](stage2/release.json). Распакованный `dist/e8-transfer-audited-code.zip` с закреплённым `original/` даёт отпечаток протокола из релиза. | [Transfer](../configs/transfer_esc50.yaml) |
-| Stage 3 | [Метаданные ZIP](stage3/release.json). Тот же проверенный снимок `dist/e8-transfer-audited-code.zip`, что у Stage 2. Полные веса и чекпоинты сохранены отдельно в `../stage3_full.tar`. | [Transfer](../configs/transfer_esc50.yaml) |
+| Stage 3 | [Метаданные ZIP](stage3/release.json). Тот же проверенный снимок `dist/e8-transfer-audited-code.zip`, что у Stage 2. Полные веса и чекпоинты сохранялись отдельно от репозитория. | [Transfer](../configs/transfer_esc50.yaml) |
 
 Пути ведут к локальным копиям. Для пересборки на другой машине нужны три ZIP-релиза. SHA-256 указан в метаданных. Конфиги совпадают со снимками побайтно, версия `original/` закреплена подмодулем.
 
@@ -64,7 +64,7 @@ ccecafe152da2468f317f930c48061a4dcb2ea79efb5f998258abc633f2ef247  results/releas
 EOF
 ```
 
-Архивы содержат predictions, отчёты, метаданные, аудиты и истории, требуемые для пересборки сводок; они не содержат checkpoint-весов. Полная копия весов Stage 3 — отдельный локальный архив примерно 4,62 GiB и для проверки опубликованных таблиц не нужна. Stage 2 сохраняет `run.json`, `source_manifest.json` и `history.csv`; source-предобучение не создаёт `predictions.csv`.
+Архивы содержат predictions, отчёты, метаданные, аудиты и истории, требуемые для пересборки сводок; они не содержат checkpoint-весов. Полная копия весов Stage 3 сохранялась отдельно от репозитория как архив примерно 4,62 GiB; она не входит в поставку и для проверки опубликованных таблиц не нужна. Stage 2 сохраняет `run.json`, `source_manifest.json` и `history.csv`; source-предобучение не создаёт `predictions.csv`.
 
 ## Измеренное время
 
@@ -80,66 +80,16 @@ EOF
 
 ## Пересборка из готовых релизов
 
-Из корня проекта в bash с активированным **controlled** окружением выполните блок ниже. Для каждого ZIP нужны только отчёты, предсказания и метаданные, которые уже находятся в архиве. Если ZIP лежат в другом месте, подставьте их пути в первые три переменные. Блок записывает пересобранные сводки во временный каталог.
-
-В выпущенных ZIP сводки лежат под именами, действовавшими на момент выпуска. Блок ниже пересчитывает таблицы из исходных артефактов и сравнивает их с файлами под текущими именами в `results/`.
+Из корня проекта в controlled-окружении выполните одну команду:
 
 ```bash
-(
-set -eu
-
-stage1_zip=results/releases/stage1_core.zip
-stage2_zip=results/releases/stage2_transfer_source.zip
-stage3_zip=results/releases/stage3_transfer_target.zip
-scratch=$(mktemp -d)
-
-python - "$scratch" "$stage1_zip" "$stage2_zip" "$stage3_zip" <<'PY'
-import hashlib
-import json
-import shutil
-import sys
-from pathlib import Path
-from zipfile import ZipFile
-
-import yaml
-
-scratch, stage1_zip, stage2_zip, stage3_zip = map(Path, sys.argv[1:])
-for stage, archive in (("stage1", stage1_zip), ("stage2", stage2_zip), ("stage3", stage3_zip)):
-    expected = json.loads(Path(f"results/{stage}/release.json").read_text())
-    with archive.open("rb") as source:
-        digest = hashlib.file_digest(source, "sha256").hexdigest()
-    if digest != expected["archive_sha256"]:
-        raise SystemExit(f"Checksum mismatch for {archive}")
-    with ZipFile(archive) as release:
-        release.extractall(scratch / stage)
-
-shutil.copytree("configs/stage1", scratch / "configs/stage1")
-(scratch / "artifacts").symlink_to(scratch / "stage1/results", target_is_directory=True)
-config = yaml.safe_load(Path("configs/transfer_esc50.yaml").read_text())
-config["source_output_dir"] = str(scratch / "stage2/results/transfer_source")
-config["target_output_dir"] = str(scratch / "stage3/results/transfer_target")
-(scratch / "configs/transfer_esc50.yaml").write_text(yaml.safe_dump(config))
-PY
-
-python e8.py evaluate \
-  --config "$scratch/configs/stage1/official_corrected.yaml" \
-  --config "$scratch/configs/stage1/random_corrected.yaml" \
-  --original-dir "$scratch/stage1/results/original_us8k" \
-  --output-dir "$scratch/rebuilt-stage1"
-
-python e8.py evaluate-transfer source \
-  --config "$scratch/configs/transfer_esc50.yaml" \
-  --output-dir "$scratch/rebuilt-stage2"
-
-python e8.py evaluate-transfer target \
-  --config "$scratch/configs/transfer_esc50.yaml" \
-  --output-dir "$scratch/rebuilt-stage3"
-
-for stage in stage1 stage2 stage3; do
-  for file in "$scratch/rebuilt-$stage/"*; do
-    cmp "$file" "results/$stage/${file##*/}"
-  done
-done
-echo "Опубликованные сводки совпали с пересобранными. Файлы: $scratch"
-)
+.venv/bin/python scripts/rebuild_results.py
 ```
+
+Скрипт проверяет SHA-256 всех трёх ZIP, распаковывает их во временный каталог, вызывает текущие функции `src.evaluation` и сравнивает пересобранные файлы с опубликованными побайтово. Успешный результат:
+
+```text
+Verified 18 published tables: byte-identical
+```
+
+Для сохранения пересобранных таблиц в отдельный каталог добавьте `--output-dir /path/to/rebuilt`. Команды `e8.py evaluate` и `e8.py evaluate-transfer` из прежних версий удалены и не используются.

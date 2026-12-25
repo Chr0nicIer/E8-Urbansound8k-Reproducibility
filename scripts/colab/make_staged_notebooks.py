@@ -4,25 +4,29 @@ import subprocess
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any, cast
 
 ROOT = Path(__file__).resolve().parents[2]
 STAGES = {
     "core": {
+        "number": 1,
         "filename": "01_reproduction.ipynb",
         "title": "E8 Stage 1 — original и corrected official/random",
-        "description": "90 canonical-заданий; завершённый original seed 42 импортируется. После агрегации создаются официальный/random анализ, ESC-50 аудит и `E8/releases/stage1_core.zip`.",
+        "description": "90 canonical-заданий (original 30 + corrected 60). Все задачи идут через единый движок `e8.py run`. После завершения стадии создаются анализ, ESC-50 аудит и `run/releases/stage1_core.zip`.",
         "estimate": "Оставшиеся 80 фолдов: примерно 65–78 часов на одной T4 или 16–20 часов на четырёх независимых T4. Оценка основана на original; corrected может отличаться.",
     },
     "source": {
+        "number": 2,
         "filename": "02_pretraining.ipynb",
         "title": "E8 Stage 2 — US8K source-предобучение",
-        "description": "9 предобучений CNN10: full/clean/random-control на сидах 42/43/44. После агрегации создаётся `E8/releases/stage2_transfer_source.zip`.",
+        "description": "9 предобучений CNN10: full/clean/random-control на сидах 42/43/44. После агрегации создаётся `run/releases/stage2_transfer_source.zip`.",
         "estimate": "Предварительно 7–10 GPU-часов, на четырёх T4 примерно 2–3 часа. Точный темп будет измерен первыми завершёнными задачами.",
     },
     "target": {
+        "number": 3,
         "filename": "03_transfer.ipynb",
         "title": "E8 Stage 3 — ESC-50 fine-tuning и анализ",
-        "description": "45 fine-tuning на пяти ESC-50 фолдах. Требуется завершённый Stage 2. Создаются сравнения full−clean и random-control−clean и `E8/releases/stage3_transfer_target.zip`.",
+        "description": "45 fine-tuning на пяти ESC-50 фолдах. Требуется завершённый Stage 2. Создаются сравнения full−clean и random-control−clean и `run/releases/stage3_transfer_target.zip`.",
         "estimate": "Предварительно 8–15 GPU-часов, на четырёх T4 примерно 2–5 часов. Это оценка до реального пилота.",
     },
 }
@@ -78,36 +82,6 @@ print('Код из загруженного архива и неизменённ
 
 
 def config_cell(stage):
-    migration = """
-RESULTS = DRIVE / 'results'
-LEGACY_RESEARCH = DRIVE / 'research'
-LEGACY_ORIGINAL = DRIVE / 'original_seed42'
-if RESULTS.exists() and LEGACY_RESEARCH.exists():
-    raise RuntimeError('Существуют E8/results и E8/research. Объедините их вручную.')
-if LEGACY_RESEARCH.exists():
-    try:
-        os.replace(LEGACY_RESEARCH, RESULTS)
-    except FileNotFoundError:
-        if not RESULTS.exists():
-            raise
-LEGACY = RESULTS / 'original_seed42'
-if LEGACY.exists() and LEGACY_ORIGINAL.exists():
-    raise RuntimeError('Две копии original_seed42. Объедините их вручную.')
-if LEGACY_ORIGINAL.exists():
-    RESULTS.mkdir(parents=True, exist_ok=True)
-    try:
-        os.replace(LEGACY_ORIGINAL, LEGACY)
-    except FileNotFoundError:
-        if not LEGACY.exists():
-            raise
-WORKERS = RESULTS / 'workers'
-RESEARCH = WORKERS / f'worker_{WORKER_ID:02d}'
-COMBINED = RESULTS / 'combined'
-""" if stage == "core" else """
-TRANSFER = DRIVE / 'transfer'
-RESEARCH = TRANSFER / STAGE / 'workers' / f'worker_{WORKER_ID:02d}'
-COMBINED = TRANSFER / STAGE / 'combined'
-"""
     return code_cell(f"""
 from google.colab import drive
 from pathlib import Path
@@ -118,12 +92,11 @@ import subprocess
 import sys
 import time
 
-STAGE = '{stage}'
+STAGE_NUM = {STAGES[stage]['number']}
 WORKER_ID = 0
 NUM_WORKERS = 4
 SESSION_STARTED = time.monotonic()
 SESSION_HOURS = 11.0  # общий лимит от первой ячейки; 30 минут запаса до 11,5 часов
-MAX_JOBS = None
 if type(NUM_WORKERS) is not int or NUM_WORKERS < 1:
     raise ValueError('NUM_WORKERS должен быть положительным целым числом')
 if type(WORKER_ID) is not int or not 0 <= WORKER_ID < NUM_WORKERS:
@@ -131,15 +104,15 @@ if type(WORKER_ID) is not int or not 0 <= WORKER_ID < NUM_WORKERS:
 
 drive.mount('/content/drive')
 DRIVE = Path('/content/drive/MyDrive/E8')
+RUN_ROOT = DRIVE / 'run'
 PROJECT = Path('/content/e8')
 CODE_ARCHIVE = DRIVE / 'code/e8-colab-code.zip'
 CODE_MARKER = Path('/content/e8-code.sha256')
 CONTROLLED = Path('/content/venv-controlled/bin/python')
 ORIGINAL_PYTHON = Path('/content/venv-original/bin/python')
-{migration}
-for directory in (RESEARCH, CODE_ARCHIVE.parent, DRIVE / 'cache', DRIVE / 'releases'):
+for directory in (RUN_ROOT, CODE_ARCHIVE.parent, DRIVE / 'cache'):
     directory.mkdir(parents=True, exist_ok=True)
-print('Stage:', STAGE, 'Runtime:', socket.gethostname(), 'Worker:', WORKER_ID, '/', NUM_WORKERS)
+print('Stage:', STAGE_NUM, 'Runtime:', socket.gethostname(), 'Worker:', WORKER_ID, '/', NUM_WORKERS)
 subprocess.run(['nvidia-smi'], check=True)
 """)
 
@@ -231,82 +204,34 @@ if not DATA_ARCHIVE.exists():
     os.replace(temporary, DATA_ARCHIVE)
 result = subprocess.run(['tar', '-tzf', str(DATA_ARCHIVE)], capture_output=True, text=True, check=True)
 assert sum(name.endswith('.npy') for name in result.stdout.splitlines()) == 8732
-if STAGE == 'source':
+if STAGE_NUM == 2:
     subprocess.run([str(CONTROLLED), str(PROJECT / 'e8.py'), 'audit-esc50'], cwd=PROJECT, check=True)
 print('US8K и резервный архив проверены')
 """)
 
 
-def run_cell(stage):
-    if stage == "core":
-        worker = """
+def run_cell(_stage):
+    return code_cell("""
 elapsed_hours = (time.monotonic() - SESSION_STARTED) / 3600
 remaining_hours = SESSION_HOURS - elapsed_hours
 print(f'Прошло {elapsed_hours:.2f} ч; на выполнение остаётся {remaining_hours:.2f} ч')
 if remaining_hours <= 0.1:
-    raise RuntimeError('Лимит этой сессии исчерпан. Перезапустите notebook в новой сессии с теми же ID/N.')
+    raise RuntimeError('Лимит сессии исчерпан. Перезапустите notebook с теми же ID/N.')
 command = [
-    str(CONTROLLED), '-u', str(PROJECT / 'e8.py'), 'pipeline',
-    '--drive-root', str(RESEARCH),
-    '--original-python', str(ORIGINAL_PYTHON),
-    '--controlled-python', str(CONTROLLED),
-    '--worker-id', str(WORKER_ID),
-    '--num-workers', str(NUM_WORKERS),
+    str(CONTROLLED), '-u', str(PROJECT / 'e8.py'), 'run',
+    '--run-root', str(RUN_ROOT), '--stage', str(STAGE_NUM),
+    '--original-python', str(ORIGINAL_PYTHON), '--controlled-python', str(CONTROLLED),
+    '--worker-id', str(WORKER_ID), '--num-workers', str(NUM_WORKERS),
     '--session-hours', str(remaining_hours),
 ]
-if MAX_JOBS is not None:
-    command += ['--max-jobs', str(MAX_JOBS)]
 subprocess.run(command, cwd=PROJECT, check=True)
-
-aggregate_command = [
-    str(CONTROLLED), str(PROJECT / 'e8.py'), 'aggregate',
-    '--workers-root', str(WORKERS),
-    '--combined-root', str(COMBINED),
-    '--num-workers', str(NUM_WORKERS),
-    '--original-python', str(ORIGINAL_PYTHON),
-    '--controlled-python', str(CONTROLLED),
-]
-check = subprocess.run(aggregate_command + ['--check'], cwd=PROJECT)
-if check.returncode == 0 and WORKER_ID == 0:
-    subprocess.run(aggregate_command, cwd=PROJECT, check=True)
-else:
-    print('Агрегация ожидает завершения всех workers')
-"""
-    else:
-        worker = """
-elapsed_hours = (time.monotonic() - SESSION_STARTED) / 3600
-remaining_hours = SESSION_HOURS - elapsed_hours
-print(f'Прошло {elapsed_hours:.2f} ч; на выполнение остаётся {remaining_hours:.2f} ч')
-if remaining_hours <= 0.1:
-    raise RuntimeError('Лимит этой сессии исчерпан. Перезапустите notebook в новой сессии с теми же ID/N.')
-command = [
-    str(CONTROLLED), '-u', str(PROJECT / 'e8.py'), 'transfer-pipeline',
-    '--stage', STAGE,
-    '--drive-root', str(TRANSFER),
-    '--controlled-python', str(CONTROLLED),
-    '--worker-id', str(WORKER_ID),
-    '--num-workers', str(NUM_WORKERS),
-    '--session-hours', str(remaining_hours),
-]
-if MAX_JOBS is not None:
-    command += ['--max-jobs', str(MAX_JOBS)]
-subprocess.run(command, cwd=PROJECT, check=True)
-
-aggregate_command = [
-    str(CONTROLLED), str(PROJECT / 'e8.py'), 'transfer-pipeline',
-    '--stage', STAGE,
-    '--drive-root', str(TRANSFER),
-    '--controlled-python', str(CONTROLLED),
-    '--worker-id', str(WORKER_ID),
-    '--num-workers', str(NUM_WORKERS),
-]
-check = subprocess.run(aggregate_command + ['--check'], cwd=PROJECT)
-if check.returncode == 0 and WORKER_ID == 0:
-    subprocess.run(aggregate_command + ['--aggregate'], cwd=PROJECT, check=True)
-else:
-    print('Агрегация ожидает завершения всех workers')
-"""
-    return code_cell(worker)
+check = subprocess.run([
+    str(CONTROLLED), str(PROJECT / 'e8.py'), 'run',
+    '--run-root', str(RUN_ROOT), '--stage', str(STAGE_NUM), '--check',
+], cwd=PROJECT)
+if check.returncode:
+    print('Стадия ещё не завершена; повторите ту же команду в новой сессии.')
+""")
 
 
 def make_notebook(stage):
@@ -318,13 +243,13 @@ def make_notebook(stage):
 
 **Подготовка:** вручную загрузите `e8-colab-code.zip` в `Мой диск/E8/code/e8-colab-code.zip` и этот `.ipynb` в Colab. Выберите T4 и выполняйте ячейки по порядку. Для четырёх VM создайте четыре копии с общим `NUM_WORKERS = 4` и `WORKER_ID = 0, 1, 2, 3`. Для одной VM задайте `NUM_WORKERS = 1`, `WORKER_ID = 0`.
 
-После обрыва повторите ячейки с теми же ID/N. Corrected и transfer продолжаются после последней сохранённой эпохи; original — после последнего завершённого фолда. Не меняйте N до конца стадии и не используйте один worker-каталог в двух runtime.
+После обрыва повторите ячейки с теми же ID/N. Corrected и transfer продолжаются после последней сохранённой эпохи; original — после последнего завершённого фолда. Все runtime используют общую очередь `e8.py run`: свободный worker атомарно берёт следующую незавершённую задачу и пишет в `E8/run/stageN/results`. Отдельного слияния каталогов и отдельной команды агрегации нет: последний worker автоматически собирает release.
 
-**Лимит сессии:** 11 часов от первой ячейки, включая установку и скачивание. Остаётся запас около 30 минут до 11,5 часов для агрегации. Если этап не завершён, запустите новую сессию с теми же ID/N: продолжение произойдёт с Drive-checkpoints.
+**Лимит сессии:** 11 часов от первой ячейки, включая установку и скачивание. Если этап не завершён, запустите новую сессию с теми же ID/N: продолжение произойдёт с Drive-checkpoints.
 
 **Ориентировочное время:** {metadata['estimate']}
 
-После завершения всех workers повторно выполните последнюю ячейку в копии worker 0. Release содержит таблицы, predictions, истории и окружение; полные checkpoints и логи остаются на Drive.
+Release содержит таблицы, predictions, split-файлы, истории, манифесты и окружение; полные checkpoints и логи остаются на Drive. Команда `--check` заново проверяет результаты и release.
 """
     notebook = {
         "nbformat": 4,
@@ -347,21 +272,48 @@ def make_notebook(stage):
     return notebook
 
 
+def make_quickstart():
+    notebook = make_notebook("core")
+    metadata = cast(dict[str, Any], notebook["metadata"])
+    metadata["colab"] = {**metadata["colab"], "name": "00_reproduce.ipynb"}
+    notebook["cells"] = [
+        markdown_cell("""
+# E8 — запуск одной командой
+
+1. Загрузите `e8-colab-code.zip` в `Мой диск/E8/code/e8-colab-code.zip`.
+2. Выберите GPU T4 и выполните ячейки по порядку.
+3. Оставьте `MODE = "smoke"` для полной проверки Stage 1–3 с обрывом и resume или выберите `"full"` для научного прогона 90/9/45.
+
+Bootstrap сам установит две среды, зависимости и mel-данные, выполнит unit-тесты и запустит нужный режим. Одна runtime = одна GPU (`GPUS = 1`). Для 2/4 независимых runtime используйте поэтапные ноутбуки `01–03`.
+"""),
+        config_cell("core"),
+        code_archive_cell(),
+        code_cell("""
+MODE = "smoke"  # "smoke" или "full"
+GPUS = 1
+command = [sys.executable, str(PROJECT / 'e8.py'), 'bootstrap', '--smoke', '--gpus', str(GPUS)] if MODE == 'smoke' else [sys.executable, str(PROJECT / 'e8.py'), 'bootstrap', '--gpus', str(GPUS), '--run-root', str(RUN_ROOT)]
+subprocess.run(command, cwd=PROJECT, check=True)
+"""),
+    ]
+    return notebook
+
+
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--output-dir", default=str(ROOT / "notebooks"))
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    _ = parser.add_argument("--output-dir", default=str(ROOT / "notebooks"))
     args = parser.parse_args()
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     archive = ROOT / "dist/e8-colab-code.zip"
-    subprocess.run([sys.executable, str(ROOT / "e8.py"), "bundle"], cwd=ROOT, check=True)
+    _ = subprocess.run([sys.executable, str(ROOT / "e8.py"), "bundle"], cwd=ROOT, check=True)
     with zipfile.ZipFile(archive) as file:
         if file.testzip() is not None:
             raise RuntimeError("Code archive verification failed")
-    for stage, metadata in STAGES.items():
-        destination = output_dir / metadata["filename"]
-        notebook = make_notebook(stage)
-        destination.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n")
+    generated = [("00_reproduce.ipynb", make_quickstart())]
+    generated.extend((str(metadata["filename"]), make_notebook(stage)) for stage, metadata in STAGES.items())
+    for filename, notebook in generated:
+        destination = output_dir / filename
+        _ = destination.write_text(json.dumps(notebook, ensure_ascii=False, indent=1) + "\n")
         with destination.open() as file:
             json.load(file)
         print(destination)

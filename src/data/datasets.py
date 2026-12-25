@@ -1,23 +1,29 @@
 """Read the prepared mel features used by Stage 1 and transfer."""
 
+import random
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 import pandas as pd
 import torch
 from torch.utils.data import DataLoader, Dataset
-
-from src.training.reproducibility import seed_worker
+from typing_extensions import override
 
 DatasetName = Literal["urban", "esc50"]
 
 
-class MelDataset(Dataset):
+def seed_worker(_worker_id: int) -> None:
+    worker_seed = torch.initial_seed() % (2**32)
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
+
+
+class MelDataset(Dataset[tuple[torch.Tensor, int, int]]):
     def __init__(
         self,
         metadata: pd.DataFrame,
-        indices: np.ndarray,
+        indices: np.ndarray[Any, Any],
         data_dir: str | Path,
         source: DatasetName,
     ):
@@ -33,10 +39,11 @@ class MelDataset(Dataset):
 
     def feature_path(self, row: pd.Series) -> Path:
         if self.source == "urban":
-            stem = Path(row["slice_file_name"]).stem
+            stem = Path(str(row["slice_file_name"])).stem
             return self.mel_dir / f"fold{int(row['fold'])}" / f"{stem}.npy"
-        return self.mel_dir / f"{Path(row['filename']).stem}.npy"
+        return self.mel_dir / f"{Path(str(row['filename'])).stem}.npy"
 
+    @override
     def __getitem__(self, item: int) -> tuple[torch.Tensor, int, int]:
         source_index = int(self.indices[item])
         row = self.metadata.iloc[source_index]
@@ -47,7 +54,7 @@ class MelDataset(Dataset):
 
 def make_mel_loader(
     metadata: pd.DataFrame,
-    indices: np.ndarray,
+    indices: np.ndarray[Any, Any],
     data_dir: str | Path,
     source: DatasetName,
     batch_size: int,
@@ -56,7 +63,7 @@ def make_mel_loader(
     seed: int,
     *,
     worker_timeout: int = 0,
-) -> DataLoader:
+) -> DataLoader[Any]:
     return DataLoader(
         MelDataset(metadata, indices, data_dir, source),
         batch_size=batch_size,

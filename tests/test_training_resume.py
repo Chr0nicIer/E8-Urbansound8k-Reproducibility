@@ -1,20 +1,19 @@
-import json
-import os
-import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import torch
 import yaml
+from typing_extensions import override
 
-from src.data.datasets import MelDataset
+from src.data.datasets import DatasetName, MelDataset
 from src.data.splits import FoldSplit
-from src.pipeline.storage import sync_directory
+from src.results import manifest_valid
+from src.training import fit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,38 +30,10 @@ class TrainingReviewTests(unittest.TestCase):
                 path = root / "melTALNet" / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 np.save(path, expected)
-                dataset = MelDataset(pd.DataFrame([row]), np.array([0]), root, source)
+                dataset = MelDataset(pd.DataFrame([row]), np.array([0]), root, cast(DatasetName, source))
                 features, label, index = dataset[0]
                 torch.testing.assert_close(features, torch.from_numpy(expected.T))
                 self.assertEqual((label, index), (3, 0))
-
-    def test_restore_does_not_overwrite_newer_local_checkpoint(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            remote = root / "remote"
-            local = root / "local"
-            remote.mkdir()
-            local.mkdir()
-            old = remote / "resume.pt"
-            new = local / "resume.pt"
-            old.write_text("older")
-            new.write_text("newer")
-            os.utime(old, (100, 100))
-            os.utime(new, (200, 200))
-            sync_directory(remote, local, newer_only=True)
-            self.assertEqual(new.read_text(), "newer")
-            os.utime(old, (300, 300))
-            sync_directory(remote, local, newer_only=True)
-            self.assertEqual(new.read_text(), "older")
-            self.assertEqual(new.stat().st_mtime_ns, old.stat().st_mtime_ns)
-
-    def test_stage1_status_outputs_json(self):
-        with tempfile.TemporaryDirectory() as folder:
-            output = subprocess.check_output(
-                [sys.executable, "e8.py", "pipeline", "--drive-root", folder, "--status"],
-                cwd=ROOT, text=True,
-            )
-            self.assertEqual(json.loads(output)["state"], str(Path(folder) / "state.json"))
 
     def test_corrected_resume_matches_uninterrupted_training(self):
         from src.experiments import corrected
@@ -72,8 +43,8 @@ class TrainingReviewTests(unittest.TestCase):
                 super().__init__()
                 self.classifier = torch.nn.Linear(4, classes_num)
 
+            @override
             def forward(self, inputs, lambdas=None):
-                # This test uses odd batches, so Mixup is inactive.
                 return self.classifier(inputs.flatten(start_dim=1)).sigmoid()
 
         with tempfile.TemporaryDirectory() as folder:
@@ -86,6 +57,7 @@ class TrainingReviewTests(unittest.TestCase):
                 rows.append({"slice_file_name": f"clip{index}.wav", "fsID": index,
                              "fold": 1, "classID": index % 2, "class": "synthetic"})
             metadata = pd.DataFrame(rows)
+            metadata.attrs["metadata_sha256"] = "synthetic"
             split = FoldSplit(np.arange(3), np.arange(3, 6), np.arange(6, 9), {})
             config = yaml.safe_load((ROOT / "configs/stage1/official_corrected.yaml").read_text())
             config["data_dir"] = "dataset"
@@ -95,38 +67,40 @@ class TrainingReviewTests(unittest.TestCase):
 
             def configure(output):
                 config["output_dir"] = output
-                config_path.write_text(yaml.safe_dump(config))
+                _ = config_path.write_text(yaml.safe_dump(config))
 
-            save = corrected.atomic_torch_save
+            save = fit.atomic_torch_save
 
             def stop_after_first_epoch(value, path):
                 save(value, path)
                 if path.name == "resume.pt" and value["epoch"] == 1:
                     raise RuntimeError("simulated interruption")
 
-            with (
-                patch.object(corrected, "ROOT", root),
-                patch.object(corrected, "load_metadata", return_value=metadata),
-                patch.object(corrected, "make_fold_split", return_value=split),
-                patch.object(corrected, "Cnn10", SmallCNN),
-                patch.object(corrected, "mlflow"),
-                patch.object(corrected, "environment_text", return_value="CPU"),
-            ):
+            with patch.object(corrected, "ROOT", root), patch.object(
+                corrected, "load_metadata", return_value=metadata
+            ), patch.object(corrected, "make_fold_split", return_value=split), patch.object(
+                corrected, "Cnn10", SmallCNN
+            ), patch.object(fit, "mlflow"), patch.object(fit, "environment_text", return_value="CPU"):
                 configure("uninterrupted")
                 uninterrupted = corrected.run(config_path, 0, 1)
                 configure("resumed")
-                with patch.object(corrected, "atomic_torch_save", side_effect=stop_after_first_epoch):
-                    with self.assertRaisesRegex(RuntimeError, "simulated interruption"):
-                        corrected.run(config_path, 0, 1)
+                with patch.object(fit, "atomic_torch_save", side_effect=stop_after_first_epoch), self.assertRaisesRegex(
+                    RuntimeError, "simulated interruption"
+                ):
+                    _ = corrected.run(config_path, 0, 1)
                 resumed = corrected.run(config_path, 0, 1)
 
-            self.assertEqual((resumed / "predictions.csv").read_bytes(),
-                             (uninterrupted / "predictions.csv").read_bytes())
-            for name in ("history.csv",):
-                self.assertEqual((resumed / name).read_bytes(), (uninterrupted / name).read_bytes())
+            self.assertEqual((resumed / "predictions.csv").read_bytes(), (uninterrupted / "predictions.csv").read_bytes())
+            self.assertEqual((resumed / "history.csv").read_bytes(), (uninterrupted / "history.csv").read_bytes())
             load = lambda path: torch.load(path / "resume.pt", map_location="cpu", weights_only=False)
             expected, actual = load(uninterrupted), load(resumed)
+            self.assertTrue(manifest_valid(uninterrupted))
+            self.assertTrue(manifest_valid(resumed))
             self.assertEqual(actual["epoch"], 2)
             self.assertTrue(actual["indexed_lookahead_state"])
             for name, weights in expected["model_state"].items():
                 torch.testing.assert_close(actual["model_state"][name], weights, rtol=0, atol=0)
+
+
+if __name__ == "__main__":
+    _ = unittest.main()

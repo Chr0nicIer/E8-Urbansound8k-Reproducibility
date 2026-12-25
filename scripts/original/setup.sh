@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if (( $# != 0 )); then
+    echo "Usage: $0 (no arguments)" >&2
+    exit 2
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ORIGINAL="$ROOT/original"
 EXPECTED_COMMIT="e8775f0242cc955e990da33d4e6824dfb0b0546d"

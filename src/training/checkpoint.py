@@ -4,19 +4,20 @@ import os
 import random
 from collections import OrderedDict
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import torch
 
 
-def atomic_torch_save(value: dict, destination: Path) -> None:
+def atomic_torch_save(value: dict[str, Any], destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = destination.with_suffix(destination.suffix + ".tmp")
     torch.save(value, temporary)
     os.replace(temporary, destination)
 
 
-def random_states() -> dict:
+def random_states() -> dict[str, Any]:
     return {
         "python": random.getstate(),
         "numpy": np.random.get_state(),
@@ -25,7 +26,7 @@ def random_states() -> dict:
     }
 
 
-def restore_random_states(states: dict) -> None:
+def restore_random_states(states: dict[str, Any]) -> None:
     random.setstate(states["python"])
     np.random.set_state(states["numpy"])
     torch.set_rng_state(states["torch"])
@@ -34,6 +35,9 @@ def restore_random_states(states: dict) -> None:
 
 
 def compatible_lookahead(base_optimizer, alpha, k):
+    from src.pinned_original import ensure_original_on_path
+
+    ensure_original_on_path()
     from optimizer.lookahead import Lookahead
 
     optimizer = Lookahead(base_optimizer, alpha=alpha, k=k)
@@ -49,18 +53,18 @@ def compatible_lookahead(base_optimizer, alpha, k):
     return optimizer
 
 
-def capture_optimizer_state(optimizer: torch.optim.Optimizer) -> dict:
+def capture_optimizer_state(optimizer: torch.optim.Optimizer) -> dict[str, Any]:
     state = optimizer.state_dict()
     # Use parameter indices instead of process-specific tensor IDs.
     state["slow_state"] = torch.optim.Optimizer.state_dict(optimizer)["state"]
     return {
         "optimizer_state": state,
         "indexed_lookahead_state": True,
-        "base_optimizer_buffer": optimizer.base_optimizer.buffer,
+        "base_optimizer_buffer": cast(Any, optimizer).base_optimizer.buffer,
     }
 
 
-def restore_optimizer_state(optimizer: torch.optim.Optimizer, checkpoint: dict, path: Path) -> None:
+def restore_optimizer_state(optimizer: torch.optim.Optimizer, checkpoint: dict[str, Any], path: Path) -> None:
     state = dict(checkpoint["optimizer_state"])
     if not checkpoint.get("indexed_lookahead_state"):
         slow = state.get("slow_state")
@@ -75,4 +79,4 @@ def restore_optimizer_state(optimizer: torch.optim.Optimizer, checkpoint: dict, 
             state["slow_state"] = dict(zip(indices, slow.values()))
     optimizer.load_state_dict(state)
     if "base_optimizer_buffer" in checkpoint:
-        optimizer.base_optimizer.buffer = checkpoint["base_optimizer_buffer"]
+        cast(Any, optimizer).base_optimizer.buffer = checkpoint["base_optimizer_buffer"]

@@ -10,9 +10,9 @@ permissions:
 
 jobs:
   tests:
-    name: Unit tests and Colab bundle
+    name: Lint, type check, unit tests and Colab bundle
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       CUDA_VISIBLE_DEVICES: ''
       MPLBACKEND: Agg
@@ -26,18 +26,24 @@ jobs:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: requirements.txt
-      - name: Install CPU dependencies
+      - name: Create virtualenv and install CPU dependencies
         run: |
+          python -m venv .venv
           torch_requirement=$(grep '^torch==' requirements.txt)
-          python -m pip install --index-url https://download.pytorch.org/whl/cpu "$torch_requirement"
-          python -m pip install -r requirements.txt
-      - name: Run tests
-        run: python -m unittest discover -s tests -v
-      - name: Verify generated Colab bundle
+          .venv/bin/python -m pip install --index-url https://download.pytorch.org/whl/cpu "$torch_requirement"
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip install ruff==0.17.8 basedpyright==1.40.2
+      - name: Ruff and basedpyright
         run: |
-          python e8.py bundle --output "$RUNNER_TEMP/e8-colab.zip"
+          .venv/bin/ruff check --extend-select RUF100 e8.py src scripts tests
+          .venv/bin/basedpyright
+      - name: Run tests
+        run: .venv/bin/python -m unittest discover -s tests -v
+      - name: Verify generated Colab bundle and command parsers
+        run: |
+          .venv/bin/python e8.py bundle --output "$RUNNER_TEMP/e8-colab.zip"
           unzip -q "$RUNNER_TEMP/e8-colab.zip" -d "$RUNNER_TEMP/e8-colab"
           cd "$RUNNER_TEMP/e8-colab"
-          for command in run corrected evaluate transfer evaluate-transfer pipeline transfer-pipeline; do
-            python e8.py "$command" --help
+          for command in run gpu-smoke setup prepare-original prepare prepare-esc50 audit-splits audit-esc50 notebooks bundle bootstrap; do
+            "${{ github.workspace }}/.venv/bin/python" e8.py "$command" --help
           done

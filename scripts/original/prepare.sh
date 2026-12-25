@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if (( $# != 0 )); then
+    echo "Usage: $0 (no arguments)" >&2
+    exit 2
+fi
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT/original"
-python - <<'PY'
+"${PYTHON:-python}" - <<'PY'
 import config
 from prepare_data.urbansound8k import UrbanSound8K
 

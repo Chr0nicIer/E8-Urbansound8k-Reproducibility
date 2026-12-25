@@ -80,7 +80,7 @@
 | Наш baseline, mean по фолдам | 83,67% | 84,03% | 84,67% | 84,12% |
 | SD по фолдам | 5,66 п.п. | 5,05 п.п. | 4,88 п.п. | — |
 
-*Данные таблицы* — `results/stage1/original_summary.csv` (команда `e8.py evaluate`) и Table I статьи.
+*Данные таблицы* — `results/stage1/original_summary.csv` (команда `.venv/bin/python scripts/rebuild_results.py`) и Table I статьи.
 
 Допуск pre-registration — 5 п.п. Разброс по фолдам близок к статье.
 
@@ -94,7 +94,7 @@
 | Random corrected | 95,37% | 0,46 п.п. | 95,37% | 85,78% |
 | Random − official | +16,37 п.п. | 0,45 п.п. | +16,40 п.п. | — |
 
-*Данные таблицы* — `results/stage1/summary.csv` и `random_minus_official_summary.csv` (команда `e8.py evaluate`).
+*Данные таблицы* — `results/stage1/summary.csv` и `random_minus_official_summary.csv` (команда `.venv/bin/python scripts/rebuild_results.py`).
 
 Пересечение с обучением по `(fsID,classID)`: **85,78%** тестовых клипов при случайном разбиении и **0%** при официальном.
 
@@ -112,7 +112,7 @@
 | Full | 83,65% | 1,49 п.п. | 83,33% |
 | Random-control | 84,38% | 0,28 п.п. | 84,01% |
 
-*Данные таблицы* — `results/stage3/summary.csv` (команда `e8.py evaluate-transfer target`). Контрасты ниже рассчитаны из `paired_comparison_summary.csv`.
+*Данные таблицы* — `results/stage3/summary.csv` (команда `.venv/bin/python scripts/rebuild_results.py`). Контрасты ниже рассчитаны из `paired_comparison_summary.csv`.
 
 | Контраст | Весь ESC-50 | Общие источники |
 |---|---:|---:|
@@ -133,7 +133,7 @@
 | Аудит: хотя бы один общий источник | 94 источника, 106 клипов ESC-50 | Подтверждено |
 | Перенос: full − clean +1–5 п.п. на общих клипах и +0–2 п.п. по всему тесту. Контроль ближе к full | +1,57 и +0,60 п.п. Контроль ближе к full по средним и в двух из трёх повторов | Средние в диапазонах. Все три парных интервала на общих клипах включают ноль |
 
-*Источники:* ставки — раздел 6 pre-registration. Контраст по эпохам — `results/stage1/original_vs_official_corrected.csv` (команда `e8.py evaluate`).
+*Источники:* ставки — раздел 6 pre-registration. Контраст по эпохам — `results/stage1/original_vs_official_corrected.csv` (команда `.venv/bin/python scripts/rebuild_results.py`).
 
 **Почему ставка по эпохам осталась непроверенной.** Original выбирает лучшую эпоху по test. Official corrected выбирает её по validation и выделяет часть внешней обучающей выборки под эту валидацию. Три наблюдаемые разницы описывают смену процедуры целиком. Для проверки ставки пришлось бы сравнить оба правила при одинаковом составе обучения.
 
@@ -157,7 +157,7 @@
 
 ### Проверка результатов
 
-Для основных таблиц сохранены CSV, конфиги и evaluation manifests. Генераторами были пересобраны побайтно 18 таблиц и манифестов. Все **24 CPU-теста** завершились успешно. Полный новый координатор `e8.py run --stage all` на GPU пока не подтверждён. Опубликованные эксперименты выполнены отдельными workers на нескольких GPU-машинах. Из-за ECC-ошибки на V100 потребовалось перенести worker на исправную карту.
+Для основных таблиц сохранены CSV, конфиги и evaluation manifests. Все 18 таблиц пересобираются побайтно командой `.venv/bin/python scripts/rebuild_results.py`. Выполнены **50 unit-тестов**, ruff и basedpyright. На двух V100 подтверждены полный GPU-smoke Stage 1–3 с намеренным обрывом и resume, поэтапный запуск `e8.py run`, два независимых foreground-workers и восстановление после hard-kill с orphan cleanup. Опубликованные эксперименты выполнены отдельными workers на нескольких GPU-машинах. Из-за ECC-ошибки на V100 потребовалось перенести worker на исправную карту.
 
 ### Вычислительный бюджет
 
@@ -212,12 +212,12 @@ Arnault, Hanssens, Riche. *Urban Sound Classification: striving towards a fair c
 
 | Результат | Протокол и конфиг | Исходные файлы в ZIP | Итоговая таблица и строки |
 |---|---|---|---|
-| Original CNN10, 84,12% | Official best-on-test; `configs/stage1/original_us8k.yaml`; сиды 42/43/44, десять фолдов | `stage1_core.zip`: `results/original_us8k/seed_*/fold_*/report-entry.txt` | `stage1/original_summary.csv`, строки 2–4; 84,12% — среднее трёх строк; `e8.py evaluate` читает original-отчёты и corrected configs |
-| Official против random, +16,37 п.п. | `configs/stage1/official_corrected.yaml` и `configs/stage1/random_corrected.yaml`; по три повтора, десять фолдов | `stage1_core.zip`: `results/{official_corrected,random_corrected}/repeat_XX/fold_YY/predictions.csv` | `stage1/summary.csv`, строки 2–3: accuracy и overlap 0%/85,78%; `stage1/random_minus_official_summary.csv`, строка 2: fold-mean и pooled-разность; `e8.py evaluate` |
-| Original против official corrected | `configs/stage1/original_us8k.yaml` и `configs/stage1/official_corrected.yaml`; сравнение процедур целиком | Original per-fold `report-entry.txt` и official corrected predictions из Stage 1 ZIP | `stage1/original_vs_official_corrected.csv`, строки 2–4; `e8.py evaluate` |
-| Девять предобучений Stage 2 | `configs/transfer_esc50.yaml`; full, clean, random-control × три сида | Stage 2 ZIP: `results/transfer_source/{variant}/seed_*/run.json`, `source_manifest.json`, `history.csv` | `stage2/source_pretraining_summary.csv`, строки 2–10; `e8.py evaluate-transfer source`. В Stage 2 predictions не создаются |
-| Метрики и контрасты ESC-50 | `configs/transfer_esc50.yaml`; три варианта × три повтора × пять фолдов | Stage 3 ZIP: `results/transfer_target/{variant}/repeat_XX/fold_YY/predictions.csv` | `stage3/summary.csv`, строки 2–4; `stage3/paired_comparison_summary.csv`: строки 2/4 — full−clean по всем/общим клипам, 5/7 — random-control−clean; строки 4/7 содержат 106 клипов и 94 группы `src_file`; `e8.py evaluate-transfer target` |
-| Парные 95% интервалы full − clean на overlap | Тот же Stage 3 protocol; парный cluster bootstrap по `src_file` отдельно на каждый сид | Предсказания Stage 3 ZIP для соответствующих повторов и вариантов | `stage3/paired_comparisons_by_repeat.csv`, строки 3, 9 и 15; `e8.py evaluate-transfer target` |
+| Original CNN10, 84,12% | Official best-on-test; `configs/stage1/original_us8k.yaml`; сиды 42/43/44, десять фолдов | `stage1_core.zip`: `results/original_us8k/seed_*/fold_*/report-entry.txt` | `stage1/original_summary.csv`, строки 2–4; 84,12% — среднее трёх строк; `.venv/bin/python scripts/rebuild_results.py` читает original-отчёты и corrected configs |
+| Official против random, +16,37 п.п. | `configs/stage1/official_corrected.yaml` и `configs/stage1/random_corrected.yaml`; по три повтора, десять фолдов | `stage1_core.zip`: `results/{official_corrected,random_corrected}/repeat_XX/fold_YY/predictions.csv` | `stage1/summary.csv`, строки 2–3: accuracy и overlap 0%/85,78%; `stage1/random_minus_official_summary.csv`, строка 2: fold-mean и pooled-разность; `.venv/bin/python scripts/rebuild_results.py` |
+| Original против official corrected | `configs/stage1/original_us8k.yaml` и `configs/stage1/official_corrected.yaml`; сравнение процедур целиком | Original per-fold `report-entry.txt` и official corrected predictions из Stage 1 ZIP | `stage1/original_vs_official_corrected.csv`, строки 2–4; `.venv/bin/python scripts/rebuild_results.py` |
+| Девять предобучений Stage 2 | `configs/transfer_esc50.yaml`; full, clean, random-control × три сида | Stage 2 ZIP: `results/transfer_source/{variant}/seed_*/run.json`, `source_manifest.json`, `history.csv` | `stage2/source_pretraining_summary.csv`, строки 2–10; `.venv/bin/python scripts/rebuild_results.py`. В Stage 2 predictions не создаются |
+| Метрики и контрасты ESC-50 | `configs/transfer_esc50.yaml`; три варианта × три повтора × пять фолдов | Stage 3 ZIP: `results/transfer_target/{variant}/repeat_XX/fold_YY/predictions.csv` | `stage3/summary.csv`, строки 2–4; `stage3/paired_comparison_summary.csv`: строки 2/4 — full−clean по всем/общим клипам, 5/7 — random-control−clean; строки 4/7 содержат 106 клипов и 94 группы `src_file`; `.venv/bin/python scripts/rebuild_results.py` |
+| Парные 95% интервалы full − clean на overlap | Тот же Stage 3 protocol; парный cluster bootstrap по `src_file` отдельно на каждый сид | Предсказания Stage 3 ZIP для соответствующих повторов и вариантов | `stage3/paired_comparisons_by_repeat.csv`, строки 3, 9 и 15; `.venv/bin/python scripts/rebuild_results.py` |
 | Сумма GPU-времени 46,05 ч | Сохранённые задания всех трёх стадий | `state.json` в каждом ZIP, записи `jobs[*].runtime_seconds` и `jobs[*].status` | Разбивка по протоколам в [измеренном времени](../../results/README.md#измеренное-время) |
 
 Stage 1 содержит 60 corrected prediction-файлов и оригинальные отчёты для трёх сидов. Stage 2 содержит девять записей предобучения, манифесты выборок и истории, но не predictions и не checkpoint-веса. Stage 3 содержит 45 наборов тестовых predictions. Три компактных ZIP достаточны для пересборки метрик; веса для продолжения обучения хранятся отдельно.

@@ -2,54 +2,96 @@
 
 Кольцов Дмитрий · Deep Learning, НИУ ВШЭ · 2026
 
-Проект воспроизводит CNN10 from scratch из Table I статьи Arnault et al., измеряет разницу между официальным и случайным разбиением UrbanSound8K и проверяет влияние совпадающих источников записи на перенос в ESC-50.
+Проект воспроизводит CNN10 from scratch из Table I статьи Arnault et al., сравнивает официальное и случайное разбиение UrbanSound8K и проверяет влияние общих источников записи на перенос в ESC-50.
 
-[Финальный отчёт (PDF)](docs/report/report.pdf) · [Статья](https://arxiv.org/abs/2010.11805) · [Pre-registration](docs/pre-registration.md) · [Протоколы и результаты](results/README.md) · [Журнал решений](docs/DECISIONS.md) · [Требования курса](docs/project.md)
+[Финальный отчёт](docs/report/report.pdf) · [Pre-registration](docs/pre-registration.md) · [Результаты](results/README.md) · [Запуск](docs/run.md) · [Журнал решений](docs/DECISIONS.md)
 
-## Результаты
+## Запуск одной командой на чистой VM
 
-| Этап | Что проверяет | Подтверждённый статус |
-|---|---|---|
-| Stage 1 | Воспроизведение оригинала и сравнение двух corrected-протоколов | 90/90, [таблицы](results/stage1) |
-| Stage 2 | Предобучение full, clean и random-control на UrbanSound8K | 9/9, [таблицы](results/stage2) |
-| Stage 3 | Дообучение и оценка на ESC-50 | 45/45, [таблицы](results/stage3) |
-
-Stage 1 и Stage 2 независимы. Stage 3 использует проверенные веса Stage 2. [Указатель результатов](results/README.md) связывает каждую таблицу с релизом, конфигом и командой пересборки. Посмотреть готовые таблицы можно также в [ноутбуке анализа](notebooks/04_analysis.ipynb).
-
-## Основной запуск нового прогона
-
-Рекомендуемый маршрут для нового полного прогона — координатор на одной Linux-машине с GPU. Сначала выполните [настройку окружений и данных](docs/run.md#окружение-и-данные), затем из корня проекта запустите:
+Нужны Linux, Git, Python 3, NVIDIA-драйвер и GPU, совместимые с original PyTorch 1.6 (например T4/V100; L4 для original не подходит). Сначала получите проект:
 
 ```bash
+git clone --recurse-submodules https://github.com/Chr0nicIer/E8-Urbansound8k-Reproducibility.git
+cd E8-Urbansound8k-Reproducibility
+```
+
+Затем одна команда bootstrap скачает данные, установит две среды и запустит выбранную проверку или эксперимент:
+
+```bash
+# Полный smoke: среды + данные + unit-тесты + Stage 1–3 + обрыв и resume
+python3 e8.py bootstrap --smoke --gpus 1
+
+# То же на 2 или 4 GPU
+python3 e8.py bootstrap --smoke --gpus 2
+python3 e8.py bootstrap --smoke --gpus 4
+
+# Полный научный прогон 90/9/45; --gpus задаёт число workers
+python3 e8.py bootstrap --gpus 1 --run-root runs/e8-run
+python3 e8.py bootstrap --gpus 4 --run-root runs/e8-run
+```
+
+Без `--gpus` используются все видимые GPU (для smoke — до четырёх). Первый запуск занимает время прежде всего из-за скачивания US8K; сам smoke после подготовки занимает несколько минут. Полный прогон — не smoke и требует десятки GPU-часов.
+
+Для Colab откройте `notebooks/00_reproduce.ipynb`: после загрузки `dist/e8-colab-code.zip` в `MyDrive/E8/code/` весь запуск также выполняется одной командой `bootstrap`. Один Colab-runtime даёт одну GPU; сценарии 2/4 runtime описаны в [docs/run.md](docs/run.md).
+
+Если среды и mel-данные уже установлены:
+
+```bash
+.venv/bin/python e8.py gpu-smoke --gpus 2
 .venv/bin/python e8.py run --stage all --run-root runs/e8-run
 ```
 
-Координатор закрепляет версию кода и число workers, запускает этапы и проверяет результаты перед агрегацией. Повтор команды с тем же `--run-root` продолжает сохранённый прогон. Новый сквозной запуск координатора на GPU пока не подтверждён. Опубликованные результаты получены через отдельные команды workers. Для одного этапа укажите `--stage 1`, `--stage 2` или `--stage 3` с тем же каталогом прогона.
+## Проверенные результаты
 
-- [Полная инструкция запуска](docs/run.md) — Vast/SSH, локальный Linux, Colab, все команды CLI, несколько GPU, продолжение после сбоя и получение результатов.
-- [План продолжения Stage 3](docs/stage3-follow-up.md) — контроль общих записей и бюджет.
+| Этап | Содержание | Статус прежнего полного прогона |
+|---|---|---|
+| Stage 1 | Original и corrected official/random | 90/90, [таблицы](results/stage1) |
+| Stage 2 | Source-предобучение full/clean/random-control | 9/9, [таблицы](results/stage2) |
+| Stage 3 | Fine-tuning и оценка ESC-50 | 45/45, [таблицы](results/stage3) |
 
-## Где лежит код
-
-| Путь | Содержимое |
-|---|---|
-| `e8.py`, `src/cli.py` | Команды проекта |
-| `configs/` | Сиды, фолды и параметры экспериментов |
-| `src/data/`, `src/training/` | Загрузка и разбиения данных, обучение, чекпоинты |
-| `src/experiments/`, `src/evaluation/` | Настройка экспериментов и расчёт метрик |
-| `src/pipeline/` | Управление заданиями, восстановление и агрегация |
-| `scripts/`, `notebooks/` | Подготовка данных, аудит, Colab и запуск оригинала |
-| `original/` | Закреплённая версия кода авторов статьи |
-| `results/` | Проверенные и публикуемые таблицы, графики, метаданные релизов и инструкция по их происхождению и пересборке |
-| `runs/` | Рабочие данные запусков: задания, логи, checkpoints, predictions и собранные архивы; это не каталог итоговых сводок |
-| `artifacts/` | Локальные промежуточные файлы подготовки и выполнения, которые не входят в опубликованные результаты |
-
-`results/` содержит компактные результаты, предназначенные для чтения и публикации. `runs/` хранит состояние и подробные выходы конкретных запусков, нужные для продолжения обучения и проверки. `artifacts/` используется для промежуточных файлов вне структуры запусков; эти каталоги не взаимозаменяемы.
-
-CPU-проверки после установки зависимостей:
+Средняя corrected accuracy — **79,00%** на official и **95,37%** на random. Все 18 опубликованных таблиц пересобираются из ZIP одной командой:
 
 ```bash
+.venv/bin/python scripts/rebuild_results.py
+```
+
+Подробности и ограничения выводов — в [results/README.md](results/README.md). Опубликованные таблицы и release-архивы в `results/` не изменяются; `original/` и исходные данные при инфраструктурных изменениях не перезаписываются.
+
+## Поэтапный и распределённый запуск
+
+```bash
+.venv/bin/python e8.py run --stage 1 --run-root runs/e8-run
+.venv/bin/python e8.py run --stage 2 --run-root runs/e8-run
+.venv/bin/python e8.py run --stage 3 --run-root runs/e8-run
+
+# Один фолд тем же движком
+.venv/bin/python e8.py run --stage 1 --kind official_corrected \
+  --repeat 0 --fold 1 --run-root runs/e8-run
+
+# Состояние, план и строгая проверка
+.venv/bin/python e8.py run --stage all --run-root runs/e8-run --status
+.venv/bin/python e8.py run --stage all --run-root runs/e8-run --dry-run
+.venv/bin/python e8.py run --stage all --run-root runs/e8-run --check
+```
+
+Workers используют общую очередь и пишут в один `stageN/results`. Для нескольких VM применяются `host_id`, heartbeat и `claim_id`, поэтому чужой PID не проверяется через локальный `/proc`, а устаревший владелец не может запечатать результат. Последний worker автоматически запускает анализ и выпускает release.
+
+## Структура
+
+- `src/runner.py` — единый планировщик задач, GPU-coordinator, состояние, resume, анализ и releases.
+- `src/experiment_task.py` — внутренний адаптер одного обучающего процесса.
+- `src/results.py`, `src/io_utils.py` — контракты результатов, SHA-256, атомарная запись и блокировки.
+- `src/data/`, `src/training/`, `src/experiments/`, `src/evaluation/` — алгоритмы выборки, обучения и метрик.
+- `configs/` — сиды, фолды и гиперпараметры.
+- `scripts/` — bootstrap, подготовка и проверка данных, Colab, smoke и пересборка результатов.
+- `original/` — закреплённый submodule авторов; `results/` — опубликованные результаты; `runs/` — новые прогоны.
+
+## Проверки
+
+```bash
+ruff check --extend-select RUF100 e8.py src scripts tests
+basedpyright
 .venv/bin/python -m unittest discover -s tests
 ```
 
-GitHub Actions настроен на те же проверки и сборку Colab ZIP.
+Выполнены **50 unit-тестов**, ruff, basedpyright `0/0/0`, реальный GPU-smoke Stage 1–3 на двух V100, staged-запуск, два независимых worker и hard-kill с orphan cleanup/resume. CI выполняет статические проверки и собирает Colab ZIP; она не заменяет GPU-smoke.

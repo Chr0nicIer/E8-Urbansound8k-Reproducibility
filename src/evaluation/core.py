@@ -1,40 +1,55 @@
-import ast
 import json
 from pathlib import Path
+from typing import Any, cast
 
 import numpy as np
 import pandas as pd
 import yaml
 from sklearn.metrics import accuracy_score, f1_score
 
+from src.pinned_original import parse_us8k_report_entries
 
-def classification_metrics(frame: pd.DataFrame) -> dict:
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def resolve_from_root(value: str | Path, root: Path) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else root / path
+
+
+def classification_metrics(frame: Any) -> dict[str, Any]:
+    if frame.empty:
+        return {"accuracy": float("nan"), "macro_f1": float("nan"), "count": 0}
     return {
         "accuracy": float(accuracy_score(frame["y_true"], frame["y_pred"])),
         "macro_f1": float(
-            f1_score(frame["y_true"], frame["y_pred"], average="macro", zero_division=0)
+            f1_score(frame["y_true"], frame["y_pred"], average="macro", zero_division=cast(Any, 0))
         ),
-        "count": int(len(frame)),
+        "count": len(frame),
     }
 
 
-def load_controlled(config_paths: list[str | Path]):
+def load_controlled(config_paths: list[str | Path], project_root: Path | None = None):
+    root = project_root.resolve() if project_root is not None else ROOT
     predictions = {}
     repeat_rows = []
+    seen_experiments = set()
     for config_path in config_paths:
         config_path = Path(config_path)
         with config_path.open() as file:
             config = yaml.safe_load(file)
-        config_dir = config_path.resolve().parent
-        if config_dir.name == "stage1":
-            config_dir = config_dir.parent
-        root = config_dir.parent
+        experiment = config["experiment"]
+        if experiment in seen_experiments:
+            raise ValueError(
+                f"Duplicate experiment in --config: {experiment}. "
+                "Pass each Stage 1 protocol at most once."
+            )
+        seen_experiments.add(experiment)
         for repeat_index in range(len(config["repeats"])):
             frames = []
             for fold in config["folds"]:
                 path = (
-                    root
-                    / config["output_dir"]
+                    resolve_from_root(config["output_dir"], root)
                     / f"repeat_{repeat_index:02d}"
                     / f"fold_{fold:02d}"
                     / "predictions.csv"
@@ -57,7 +72,7 @@ def load_controlled(config_paths: list[str | Path]):
                 raise ValueError("Predictions lack the two-level leakage audit; rerun the fold")
             if (
                 config["experiment"] == "official_corrected"
-                and combined["fsid_class_in_development"].any()
+                and bool(combined["fsid_class_in_development"].any())
             ):
                 raise ValueError("Official predictions contain (fsID, classID) leakage")
             key = (config["experiment"], repeat_index)
@@ -96,14 +111,8 @@ def load_original_summaries(original_dir: str | Path) -> pd.DataFrame:
     rows = []
     for report in sorted(Path(original_dir).glob("seed_*/report.txt")):
         seed = int(report.parent.name.split("_")[-1])
-        lines = [line.strip() for line in report.read_text().splitlines() if line.strip()]
-        records = []
-        for index, line in enumerate(lines[:-1]):
-            if line.startswith("US8K fold :"):
-                fold = int(line.split(":")[-1])
-                scores = ast.literal_eval(lines[index + 1])
-                records.append({"fold": fold, "accuracy": float(scores[0])})
-        records = records[-10:]
+        entries = parse_us8k_report_entries(report.read_text())
+        records = [{"fold": fold, "accuracy": acc} for fold, acc, _ in entries][-10:]
         if len(records) != 10 or {row["fold"] for row in records} != set(range(1, 11)):
             raise ValueError(f"Expected ten US8K folds in {report}")
         frame = pd.DataFrame(records)
@@ -115,10 +124,14 @@ def load_original_summaries(original_dir: str | Path) -> pd.DataFrame:
                 "fold_accuracy_std": float(frame["accuracy"].std(ddof=1)),
             }
         )
+    if not rows:
+        return pd.DataFrame(
+            columns=cast(Any, ["experiment", "train_seed", "fold_accuracy_mean", "fold_accuracy_std"])
+        )
     return pd.DataFrame(rows)
 
 
-def cluster_interval(differences: np.ndarray, groups: dict, samples: int, seed: int):
+def cluster_interval(differences: np.ndarray[Any, Any], groups: dict[Any, Any], samples: int, seed: int):
     """Return percentile bounds for the mean after resampling whole recordings."""
     if samples < 1 or not groups:
         raise ValueError("Cluster bootstrap needs a positive sample count and at least one recording")
@@ -137,7 +150,7 @@ def paired_cluster_bootstrap(
     paired: pd.DataFrame,
     samples: int,
     seed: int,
-) -> dict:
+) -> dict[str, Any]:
     differences = paired["correct_random"].to_numpy(dtype=float) - paired[
         "correct_official"
     ].to_numpy(dtype=float)
@@ -154,7 +167,7 @@ def paired_cluster_bootstrap(
 
 
 def make_comparisons(
-    predictions: dict,
+    predictions: dict[Any, Any],
     metrics: pd.DataFrame,
     samples: int,
     seed: int,
@@ -200,7 +213,7 @@ def make_comparisons(
     return pd.DataFrame(rows)
 
 
-def make_leakage_analysis(predictions: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
+def make_leakage_analysis(predictions: dict[Any, Any]) -> tuple[pd.DataFrame, pd.DataFrame]:
     subgroup_rows = []
     class_rows = []
     leakage_columns = (
@@ -236,7 +249,7 @@ def make_leakage_analysis(predictions: dict) -> tuple[pd.DataFrame, pd.DataFrame
     return pd.DataFrame(subgroup_rows), pd.DataFrame(class_rows)
 
 
-def make_official_overlap_audit(predictions: dict) -> pd.DataFrame:
+def make_official_overlap_audit(predictions: dict[Any, Any]) -> pd.DataFrame:
     rows = []
     for (experiment, repeat), frame in sorted(predictions.items()):
         if experiment != "official_corrected":
@@ -254,11 +267,11 @@ def make_official_overlap_audit(predictions: dict) -> pd.DataFrame:
             )
     return pd.DataFrame(
         rows,
-        columns=["repeat", "fsID", "folds", "classes", "clip_count"],
+        columns=cast(Any, ["repeat", "fsID", "folds", "classes", "clip_count"]),
     )
 
 
-def make_class_comparisons(predictions: dict) -> pd.DataFrame:
+def make_class_comparisons(predictions: dict[Any, Any]) -> pd.DataFrame:
     rows = []
     repeats = sorted(
         repeat
@@ -312,11 +325,21 @@ def make_class_comparisons(predictions: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_dir: str | Path) -> None:
+def evaluate(
+    config_paths: list[str | Path],
+    original_dir: str | Path,
+    output_dir: str | Path,
+    project_root: Path | None = None,
+) -> None:
     config_paths = [Path(path) for path in config_paths]
+    if not config_paths:
+        raise ValueError("evaluate requires at least one config")
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
-    predictions, repeat_metrics = load_controlled(config_paths)
+    predictions, repeat_metrics = load_controlled(config_paths, project_root)
+    present = {key[0] for key in predictions}
+    if not {"official_corrected", "random_corrected"}.issubset(present):
+        raise ValueError("evaluate requires both official_corrected and random_corrected configs")
     repeat_metrics.to_csv(output_dir / "metrics_by_repeat.csv", index=False)
     summary = (
         repeat_metrics.groupby("experiment")
@@ -337,9 +360,9 @@ def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_di
         )
         .reset_index()
     )
-    summary.to_csv(output_dir / "summary.csv", index=False)
+    _ = summary.to_csv(output_dir / "summary.csv", index=False)
 
-    with config_paths[0].open() as file:
+    with Path(config_paths[0]).open() as file:
         evaluation = yaml.safe_load(file)["evaluation"]
     comparisons = make_comparisons(
         predictions,
@@ -394,4 +417,4 @@ def evaluate(config_paths: list[str | Path], original_dir: str | Path, output_di
             "three paired runs; split-seed and training-seed effects are not separately identified"
         ),
     }
-    (output_dir / "evaluation_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    _ = (output_dir / "evaluation_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

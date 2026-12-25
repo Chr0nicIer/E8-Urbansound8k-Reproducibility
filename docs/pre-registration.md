@@ -2,6 +2,8 @@
 
 **Автор проекта: Кольцов Дмитрий.**
 
+> Это историческая регистрация гипотез и ставок: исходные ожидания не переписываются по итогам экспериментов. Актуальные команды — в [docs/run.md](run.md). Исторические `notebooks/E8_Colab_From_Scratch.ipynb` и `run_us8k_fold.py` не входят в текущий запуск; их артефакты сохранены в `artifacts/colab/`, а прежняя раскладка isolated workers заменена решением из [DECISIONS.md](DECISIONS.md).
+
 ## 1. Статья и главная гипотеза
 
 **Статья:** Arnault, Hanssens, Riche. *Urban Sound Classification: striving towards a fair comparison*, 2020, arXiv:2010.11805.
